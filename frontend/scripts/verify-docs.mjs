@@ -419,8 +419,11 @@ group("BL annexure (24)", () => {
 const bla = C.bla24Rows(ctx).filter((b) => b.kind === "tbl").flatMap((b) => b.rows.map((r) => r.map((c) => c[0]).join(" | ")));
 const bores = bla.filter((l) => l.startsWith("SIZE"));
 check("BL annexure (24)", "inch sizes read as their bore (1/2\" → 15MM, 1-1/4\" → 32MM)",
-  bores.includes("SIZE : 15MM (1/2”) X ASSORTED LENGTHS | 5000") && bores.includes("SIZE : 32MM (1.1/4”) X ASSORTED LENGTHS | 500"), bores.join(" / "));
-check("BL annexure (24)", "M/F pipes carry their inch too", bores.includes("SIZE : 25MM (1”) X ASSORTED LENGTHS | 200"));
+  bores.includes("SIZE : 15MM (1/2”) X ASSORTED LENGTHS | 5000") && bores.includes("SIZE : 32MM (1-1/4”) X 450MM | 500"), bores.join(" / "));
+check("BL annexure (24)", "M/F pipes carry their inch too", bores.includes("SIZE : 25MM (1”) X 600MM | 200"));
+// V-7.13.1: a size in one length names it, more than one is assorted; the inch hyphenated (1-1/4”).
+check("BL annexure (24)", "one length named, several assorted", bores.includes("SIZE : 50MM (2”) X 1800MM | 80") && bores.includes("SIZE : 15MM (1/2”) X ASSORTED LENGTHS | 5000"));
+check("BL annexure (24)", "no inch written with a point (1.1/2)", !bores.some((l) => /\d\.\d\/\d/.test(l)));
 check("BL annexure (24)", "no made-up sizes (12MM, 114MM …)", !bores.some((l) => /SIZE : (1|2|12|34|112|114)MM/.test(l)));
 const pipePcs = C.L(ctx).filter((r) => ["mxm", "mxf"].includes(C.familyOf(r.it))).reduce((n, r) => n + r.pieces, 0);
 check("BL annexure (24)", "pieces by bore add up to the pipes invoiced", bores.reduce((n, l) => n + Number(l.split(" | ")[1]), 0) === pipePcs, `${pipePcs} pcs`);
@@ -756,6 +759,18 @@ group("V-7.13.0", () => {
   check(A, "30: nothing typed after Packages", />Packages<\/td><td class="eb" colspan="9">&nbsp;<\/td>/.test(h30));
   check(A, "30: for US$ <amount> FOB MUMBAI, the terms not underlined", />for US\$<\/td><td class="eb fl">[\d,.]+<\/td><td colspan="4">FOB MUMBAI<\/td>/.test(h30));
   check(A, "30: more than one order — the orders get a second ruled line", (h30.match(/<td class="eb" colspan="13">/g) || []).length === 2 && t30s.includes("Your PO Nos"));
+  // 24 · their Word table's rules, not the grid's box (V-7.13.1).
+  check(A, "24: the grid rule no longer boxes the annexure's cells", !/\.bla td\.c \{ border: 1px solid/.test(fs.readFileSync(path.join(ROOT, "src/lib/download.js"), "utf8")));
+  // 18 · 31 · the Date row ruled under, closing the Exporter's Ref. box (V-7.13.1).
+  [["18", html("18")], ["31", html("31")]].forEach(([no, h]) => check(A, `${no}: a line under Date and the IEC, closing Exporter's Ref.`,
+    /<td class="k lf bb">Date:<\/td><td colspan="4" class="rt0 bb">&nbsp;<\/td><td class="k rt0 bb">IEC /.test(h)));
+  // 4 · each line numbered; GST and the amount with it under the TOTAL (V-7.13.1).
+  const h4 = html("4"), t4 = text(h4);
+  check(A, "4: a No. column, the lines numbered from 1", /<th>No\.<\/th>/.test(h4) && /<td class="c" data-t="int" data-v="1">1<\/td>/.test(h4));
+  check(A, "4: GST and AMOUNT under the TOTAL", /GST/.test(t4) && /AMOUNT/.test(t4));
+  const sh4 = parts("4").flatMap((p) => p.sheets || [p.sheet]);
+  check(A, "4: the Excel's GST is a live formula, the amount the two together",
+    sh4.every((sh) => { const r = sh.rows; const g = r[r.length - 2], a = r[r.length - 1]; return /^ROUND\(/.test(g[g.length - 1]?.f || "") && /\+/.test(a[a.length - 1]?.f || ""); }));
   // No grey on any paper, in any of its forms (12, 26, 28 had it).
   const css = fs.readFileSync(path.join(ROOT, "src/lib/download.js"), "utf8") + docs.PREVIEW_CSS;
   check(A, "no grey ground or band in the print or preview styles", !/background:\s*#(?:bfbfbf|c0c0c0)/i.test(css));

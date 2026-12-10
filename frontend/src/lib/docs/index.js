@@ -386,6 +386,7 @@ export const PREVIEW_CSS = `${SHEET_FONT_CSS}
   .docprev table.wb tr.po td.red,.docprev table.wb th.red{color:#ff0000;}
   .docprev table.wb th.r{text-align:right;}
   .docprev table.wb .nb{border:none;}
+  .docprev table.wb:not(.letter):not(.ci) tr.tot > td.pad{border:none !important;}
   .docprev table.wb tr.hd2 th{height:20px;}
   .docprev table.wb tr.tot td{background:#fff;color:#000;font-weight:700;}
   .docprev table.wb tr.tot td.o{border-left:none;border-right:none;}

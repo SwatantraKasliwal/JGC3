@@ -163,8 +163,10 @@ export const GRID_CSS = (p = "") => `
   ${p}table.wb.ci tr.tt > td,
   ${p}table.wb.letter tr.gi > td,
   ${p}table.wb.letter tr.gi > th,
-  ${p}table.bpo tr.ln > td,
-  ${p}.bla td.c { border: 1px solid #000 !important; }
+  ${p}table.bpo tr.ln > td { border: 1px solid #000 !important; }
+  /* The BL annexure (24) is left to its own rules: dotted between the lines, solid
+     down between the columns and under the last, no box round it — as their Word
+     file rules its tables (V-7.13.1). */
   /* The empty lines that run a goods frame on to its depth (17, 18, 19) rule
      their columns only — no line across (V-7.10.1). */
   ${p}table.bpo tr.ln.fl > td, ${p}table.ci tr.ln.fl > td, ${p}table.ci tr.fl > td {
@@ -228,6 +230,8 @@ export const PRINT_CSS = `${SHEET_FONT_CSS}
      grey band on any paper (V-7.13.0). */
   table.wb tr.tot td { background: #fff !important; color: #000 !important; font-weight: 700; }
   table.wb tr.tot td.o { border-left: none !important; border-right: none !important; }
+  /* 4 · the room beside the GST and AMOUNT under the TOTAL: no box (V-7.13.1). */
+  table.wb:not(.letter):not(.ci) tr.tot > td.pad { border: none !important; }
   table.wb .gd { color: #339966 !important; font-weight: 700; }
   table.wb .gdc { color: #339966 !important; font-weight: 700; text-align: center; }
   table.wb .bh { font-weight: 700; text-align: center; }

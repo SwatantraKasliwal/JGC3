@@ -4428,25 +4428,35 @@ export const BLA_W = BLA_TW.map((t) => Math.round(t / 20 / 5.299 * 1e4) / 1e4);
    "114MM", which put sizes on the sheet that were never shipped and split one
    bore over several lines. The inch is the one the group names, or the
    standard one for the bore when the group (the M/F pipes') names none. */
-const MM_TO_INCH = { 15: "1/2", 20: "3/4", 25: "1", 32: "1.1/4", 40: "1.1/2", 50: "2", 65: "2.1/2", 80: "3", 100: "4" };
+/* The inch as their sheet writes it, a whole and a fraction joined by a hyphen
+   — 1-1/2", not 1.1/2" (V-7.13.1). A group that spells it with a point is read
+   the same way. */
+const MM_TO_INCH = { 15: "1/2", 20: "3/4", 25: "1", 32: "1-1/4", 40: "1-1/2", 50: "2", 65: "2-1/2", 80: "3", 100: "4" };
 export const boreOf = (it) => {
   const n = boreMm(it);
   const mm = n < 1e9 ? String(n) : String(it.size || "").trim();
   const inch = /\(([^)]+)\)/.exec(String(it.group || ""));
-  const q = inch ? inch[1].replace(/["”]/g, "").trim() : MM_TO_INCH[n] || "";
-  return { mm, text: q ? `SIZE : ${mm}MM (${q}”) X ASSORTED LENGTHS` : `SIZE : ${mm}MM X ASSORTED LENGTHS` };
+  const q = (inch ? inch[1].replace(/["”]/g, "").trim() : MM_TO_INCH[n] || "").replace(/^(\d+)\.(\d+\/\d+)$/, "$1-$2");
+  return { mm, label: q ? `SIZE : ${mm}MM (${q}”)` : `SIZE : ${mm}MM` };
 };
 
-/* The pipes gathered into bores: one line per size, the assorted lengths in it
-   added up, smallest bore first, as their sheet runs them. */
+/* The pipes gathered into bores: one line per size, the lengths in it added
+   up, smallest bore first, as their sheet runs them. A size shipped in one
+   length names it — "SIZE : 20MM (3/4”) X 450MM"; more than one is "X ASSORTED
+   LENGTHS" (V-7.13.1). */
 export function blaBores(rows) {
   const by = new Map();
   rows.forEach((r) => {
-    const { mm, text } = boreOf(r.it);
-    if (!by.has(text)) by.set(text, { mm: Number(mm) || 0, text, pieces: 0 });
-    by.get(text).pieces += r.pieces;
+    const { mm, label } = boreOf(r.it);
+    if (!by.has(label)) by.set(label, { mm: Number(mm) || 0, label, pieces: 0, lens: new Set() });
+    const g = by.get(label);
+    g.pieces += r.pieces;
+    g.lens.add(String(r.it.length || "").trim().replace(/\s*mm$/i, ""));
   });
-  return [...by.values()].sort((a, b) => a.mm - b.mm);
+  return [...by.values()].sort((a, b) => a.mm - b.mm).map((g) => {
+    const one = g.lens.size === 1 ? [...g.lens][0] : "";
+    return { mm: g.mm, pieces: g.pieces, text: `${g.label} X ${one ? `${one}MM` : "ASSORTED LENGTHS"}` };
+  });
 }
 
 /* The exporter's HSN codes on this consignment, written the customs way and

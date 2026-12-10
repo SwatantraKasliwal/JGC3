@@ -578,7 +578,7 @@ export function customsInvoiceHtml(ctx) {
     : td("INVOICE", "nb ttl bb", 10)}</tr>
     <tr>${letterhead}
       ${td(esc("Invoice No. "), "k lt")}${td(esc(invRef), "rt", 4)}${td(esc("Exporter's Ref."), "k rt")}</tr>
-    <tr>${td("Date:", "k lf")}${td("", "rt0", 4)}${td(esc(E.iec ? `IEC ${E.iec}` : ""), "k rt0")}</tr>
+    <tr>${td("Date:", "k lf bb")}${td("", "rt0 bb", 4)}${td(esc(E.iec ? `IEC ${E.iec}` : ""), "k rt0 bb")}</tr>
     <tr>${td(esc("Buyers Order No: "), "k lf", 2)}${td(esc(ord1), "rt0", 4)}</tr>
     <tr>${td("", "lf", 2)}${td(esc(ord2), "rt0", 4)}</tr>
     <tr>${td(esc(ordBox.label2), "k lf", 2)}${td(esc(ordBox.other || ord3), "rt0", 4)}</tr>

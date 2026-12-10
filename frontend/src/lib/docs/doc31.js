@@ -390,7 +390,7 @@ export function commercialInvoiceHtml(ctx) {
     : td("INVOICE", "nb ttl bb", 10)}</tr>
     <tr>${letterhead}
       ${td(esc("Invoice No. "), "k lt")}${td(esc(invRef), "rt", 4)}${td(esc("Exporter's Ref."), "k rt")}</tr>
-    <tr>${td("Date:", "k lf")}${td("", "rt0", 4)}${td(esc(E.iec ? `IEC ${E.iec}` : ""), "k rt0")}</tr>
+    <tr>${td("Date:", "k lf bb")}${td("", "rt0 bb", 4)}${td(esc(E.iec ? `IEC ${E.iec}` : ""), "k rt0 bb")}</tr>
     <tr>${td(esc("Buyers Order No: "), "k lf", 2)}${td(esc(orders[0]), "rt0", 4)}</tr>
     ${orders.slice(1).map((o, i) => `<tr>${td(i === 1 ? esc(otherLbl) : "", i === 1 ? "k lf" : "lf", 2)}${td(esc(o), "rt0", 4)}</tr>`).join("")}
     <tr>${td("On Account &amp; Risks of:", "k lt", 2)}${td("", "lt0", 3)}${td(air ? "AWB No." : "BL. NO.", "k lt")}${td(esc(air ? air.awb : dated(s.blNo, s.blDate)), "rt", 5)}</tr>

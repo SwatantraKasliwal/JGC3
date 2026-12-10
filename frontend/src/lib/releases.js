@@ -7,6 +7,16 @@
 
 export const RELEASES = [
   {
+    version: "7.13.1",
+    date: "2026-12-10",
+    notes: [
+      "PO Reports → Purchase: each line is numbered in a new No. column, and under the TOTAL come the GST (each line at its supplier's rate — “GST @ 18%” when they are all alike) and the AMOUNT with the GST, in the preview, PDF, Word and Excel (where both are live formulas).",
+      "Custom invoice (18) and commercial invoice (31): the line under Date and the IEC is drawn, closing the Exporter's Ref. box, as on their sheet.",
+      "BL annexure (24): the tables are ruled as their Word file rules them — dotted lines between the lines, solid lines down between the columns and under the last line, no box round them (they had been printing as a full grid).",
+      "BL annexure (24): a pipe size shipped in one length names it — “SIZE : 20MM (3/4”) X 450MM”; more than one length is still “X ASSORTED LENGTHS”. The inch is written 1-1/4”, 1-1/2” (not 1.1/4”).",
+    ],
+  },
+  {
     version: "7.13.0",
     date: "2026-12-09",
     notes: [
