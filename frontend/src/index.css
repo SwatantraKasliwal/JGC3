@@ -5481,6 +5481,10 @@ input[type="number"] {
 .pc-dash .input { width: 100%; }
 .pc-rates { border-left: 2px solid var(--teal); padding-left: 10px; }
 .pc-fig { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The code and supplier columns are frozen at a fixed width: a long code or
+   name wraps inside its cell instead of running under the next column. */
+.pc-sup { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.pl-cell.pc-sup { display: inline-flex; max-width: 100%; }
 .pc-calc { color: var(--teal-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .pc-warn { display: block; color: var(--amber-ink); font-size: 10.5px; font-weight: 600; margin-top: 2px; }
 .pc-est { display: block; color: var(--faint); font-size: 10px; white-space: nowrap; }
