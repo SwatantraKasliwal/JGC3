@@ -51,7 +51,7 @@ BACKFILL = {
         "hard_locked": "false",
         "must_change_password": "false",
     },
-    "suppliers": {"addr": "''", "pin": "''", "state": "''", "your_reference": "''"},
+    "suppliers": {"addr": "''", "pin": "''", "state": "''", "your_reference": "''", "gst_office": "''"},
     "buyers": {
         "our_reference": "''", "tagline": "''", "ac_code": "''", "abn": "''", "acn": "''",
         "tel": "''", "fax": "''", "web": "''", "email": "''", "po_box": "''", "logo": "''",

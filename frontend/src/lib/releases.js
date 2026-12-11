@@ -16,7 +16,22 @@ export const RELEASES = [
       "Setup → Items: the purchase price and FOB price boxes are labelled with their basis as it is chosen (Purchase price ₹ per 100, FOB price $ per pc …), and the purchase price takes up to four places — in the Excel of the item master too.",
       "Fixed: Setup → Items → edit, the note on a changed price said the open orders were placed at the purchase price rounded to the rupee (₹3 for ₹3.45). It now gives it to its places, with its basis.",
       "Setup → Items → Boxes per container: every Oswin item now carries its own figure from your Oswin Boxes per Container sheet (600, 588, 790 … — the hydro tubes by the bundle), set once on the first start of this version. A new Oswin item takes its figure from the sheet by its GD code. The price list costs those items at their own container now, not at an estimate from the box's volume. The plain pipes (PEL) and the black tubing are not on the sheet and are left as they were.",
+      "Fixed: Suppliers' Reports → GST declaration (LUT) in Word: the signature, the enclosures and the foot ran onto a page of their own. Each letter is one page again, as in the PDF.",
       "Cleaner forms: a label keeps its name, and what stood in brackets after it — the unit or an aside, e.g. Barcode cost (₹ / sheet), Skid weight (kg), Approx freight (US$) — is in its ⓘ, so every label in a row stays on one line and the boxes line up. The price list's dashboard, the invoice costing, the item form, Setup and the shipment details all read this way, and a column heading with a note shows its ⓘ beside it.",
+    ],
+  },
+  {
+    version: "7.14.0",
+    date: "2026-12-11",
+    notes: [
+      "Export under LUT: Shipment details (and step 3 of the 3-step shipment) has a new choice, Export under LUT — Yes / No. Shipments already made stay No and print as before; set Yes on a shipment exported under the LUT in Setup → Statutory details.",
+      "Under LUT, Suppliers' Reports → Purchase charges the concessional GST: IGST @ 0.10% from a supplier outside Maharashtra (Oswin, VP), CGST 0.05% + SGST 0.05% from one inside it (Hansa, Kiran) — in the preview, PDF, Word and Excel. The inward e-way bills take the same rate.",
+      "Under LUT, Pre-Shipment → Custom invoice keeps 18% under GST Rate on every line with 0 under GST Amount, heads those two columns “UNDER LUT NO : … DT …” from Setup → Statutory details, and declares “SUPPLY MEANT FOR EXPORT WITHOUT PAYMENT OF INTEGRATED TAX”. The e-invoice and the export e-way bills charge no IGST, and the commercial invoice declares the same.",
+      "Suppliers' Reports → Purchase order (new): the supplier's purchase order raised off the invoice's Purchase sheet — set as PO Reports → Suppliers' PO, without the annexure. Its number is the buyer's PO that cleared the most of that supplier's boxes on the invoice, with the supplier's code (e.g. 2036486-OS), and it is dated 10 days before the invoice. One per supplier.",
+      "Suppliers' Reports → GST declaration (new, from the CA's file): the intimation of merchant export to the supplier's GST office under Notification 41/2017 (40/2017 for a supplier in Maharashtra), citing the purchase order above, the GSTIN and the RCMC. Signed and stamped; one per supplier.",
+      "Suppliers' Reports → GST documents (new, from the CA's file): the covering letter to the supplier enclosing the declaration, the GST certificate, the RCMC, the LUT and the purchase order. Post Shipment → GST documents (second lot): the proof-of-export letter enclosing the shipping bill, the BL (AWB by air) and their own invoice. The letter numbers and dates are typed in step 3 of the 3-step shipment.",
+      "Setup → Suppliers: a new field, GST office — the supplier's GST jurisdictional office, a line to a line. The GST declaration is addressed to it.",
+      "Post Shipment → Export request letter (new, from the CA's file): the bank's request letter for export of goods (collection / discounting & regularisation) — invoice, dollars, buyer, shipping bill, port code and shipment date filled from the invoice. Bill regularisation (BRC submission) stays as it was.",
     ],
   },
   {

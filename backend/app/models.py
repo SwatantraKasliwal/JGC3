@@ -152,6 +152,10 @@ class Supplier(Base):
     # settings → Supplier commission; migrate.py carries the old board over.
     # NULL = none.
     commission_pct = Column(Float, nullable=True)
+    # V-7.14.0: the supplier's GST office — the jurisdictional officer the GST
+    # declaration of an export under LUT is addressed to, a line to a line
+    # ("The Asst Commissioner of UTGST & CGST" / "Udyog Bhavan, 3rd Floor," …).
+    gst_office = Column(String, default="")
 
 
 class Buyer(Base):

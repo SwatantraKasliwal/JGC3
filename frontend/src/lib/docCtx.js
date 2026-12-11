@@ -87,6 +87,8 @@ export const docSupplier = (s) => ({
   yourReference: s.your_reference || "",
   // GST on this supplier's goods, in percent; null = not set (HSN rate).
   gstPct: s.gst_pct ?? null,
+  // The GST office the LUT's GST declaration is addressed to (V-7.14.0).
+  gstOffice: s.gst_office || "",
 });
 
 /* The supplier PO's "Your Ref" (V-7.10.1): the reference given with the

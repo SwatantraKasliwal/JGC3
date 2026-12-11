@@ -10,7 +10,7 @@ import ModeDocs from "./ModeDocs.jsx";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { INV_STATUS_TONE } from "../../lib/constants.js";
 import { transportsFor } from "../../lib/transports.js";
-import { STEP_LABELS, containerDone, shipStepDone, shipMode, modeLabel, splitVessel, withVessel } from "../../lib/modes.js";
+import { STEP_LABELS, containerDone, shipStepDone, shipMode, modeLabel, splitVessel, withVessel, lutYes } from "../../lib/modes.js";
 import { invoiceWeights } from "../../lib/weights.js";
 import { useTransportLoader } from "../../lib/loaderMode.js";
 
@@ -414,6 +414,37 @@ export default function ShipmentWizard({ inv, onClose }) {
             </>
           )}
           {mismatchNote}
+
+          {/* Export under LUT (V-7.14.0): the factories' goods bought at the
+              concessional 0.1 % and the custom invoice charging no IGST under
+              the LUT in Setup → Statutory details. The GST letters to each
+              factory carry their own number and date, as the despatch letter does. */}
+          <Step n="3" title="Export under LUT" hint="Yes: purchases at GST 0.10 %, the custom invoice at 18 % with nothing charged, “Under LUT No. … DT …” — and the GST letters to each supplier." />
+          <div className="grid-2">
+            <Field label="Export under LUT">
+              <Select value={lutYes(ship.lut) ? "yes" : "no"} onChange={(e) => setSh("lut", e.target.value === "yes")} aria-label="Export under LUT">
+                <option value="no">No — IGST paid</option>
+                <option value="yes">Yes — under LUT</option>
+              </Select>
+            </Field>
+            <div />
+            {lutYes(ship.lut) && (
+              <>
+                <Field label="GST documents letter No." hint="Printed at the head of the GST documents sent with the purchase order; the GST declaration is dated with it.">
+                  <Input value={ship.gstDocRef || ""} onChange={(e) => setSh("gstDocRef", e.target.value)} placeholder="e.g. JG/2026/1063" />
+                </Field>
+                <Field label="GST documents letter date" hint="Blank: the purchase order's date (10 days before the invoice).">
+                  <Input type="date" value={ship.gstDocDate || ""} onChange={(e) => setSh("gstDocDate", e.target.value)} />
+                </Field>
+                <Field label="GST documents (second lot) letter No." hint="Printed at the head of the proof-of-export letter sent after sailing.">
+                  <Input value={ship.gstPoeRef || ""} onChange={(e) => setSh("gstPoeRef", e.target.value)} placeholder="e.g. JG/2026/1214" />
+                </Field>
+                <Field label="GST documents (second lot) letter date" hint="Blank: the day it is printed.">
+                  <Input type="date" value={ship.gstPoeDate || ""} onChange={(e) => setSh("gstPoeDate", e.target.value)} />
+                </Field>
+              </>
+            )}
+          </div>
 
           {/* What the e-invoice portal hands back, and the two carriage boxes
               the customs invoice (18) prints. Blank is normal — the form leaves

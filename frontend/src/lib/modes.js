@@ -136,7 +136,16 @@ export const AIR_ONLY_DOCS = ["16A", "26A"];
 /* Not papers that travel with the goods, so the mode does not touch them: the
    container's costing (35, V-7.11.0) is worked out however it went. */
 export const ANY_MODE_DOCS = ["35"];
-export const docInMode = (no, mode) => (ANY_MODE_DOCS.includes(String(no)) || (mode === "air"
+
+/* Whether a shipment is exported under LUT (V-7.14.0) — `ship.lut`, saved as
+   true / false; a "Yes" typed in by hand counts too. */
+export const lutYes = (v) => v === true || /^(y|yes|true|1)$/i.test(String(v ?? "").trim());
+
+/* The papers of an export under LUT and the bank's request letter (V-7.14.0)
+   go with the goods however they travel — the CA's request letter itself is
+   for an air consignment — so they are offered by sea and by air alike. */
+export const LUT_DOCS = ["8A", "8B", "8C", "30A", "40A"];
+export const docInMode = (no, mode) => (ANY_MODE_DOCS.includes(String(no)) || LUT_DOCS.includes(String(no)) || (mode === "air"
   ? MODE_CHECKLIST.air.generated.includes(String(no))
   : !AIR_ONLY_DOCS.includes(String(no))));
 

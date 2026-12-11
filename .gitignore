@@ -31,3 +31,5 @@ desktop.ini
 # Docker local overrides
 docker-compose.override.yml
     
+# Session change notes (generated PDFs)
+Docs/V-7.14.0 LUT changes.pdf

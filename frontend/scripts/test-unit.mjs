@@ -1005,7 +1005,8 @@ test("bases, differences and two places", () => {
 
 test("Costing closes the Post Shipment list and has left Other Reports", () => {
   const post = GROUPS_711.find((g) => g.k === "POST").docs;
-  assert.deepEqual(post.slice(-3), ["34", "40", "35"]);
+  // The bank's request letter (40A, V-7.14.0) follows the regularisation letter.
+  assert.deepEqual(post.slice(-3), ["40", "40A", "35"]);
   assert.equal(GROUPS_711.find((g) => g.k === "OTH").docs.includes("35"), false);
 });
 

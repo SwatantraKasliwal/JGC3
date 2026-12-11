@@ -30,7 +30,7 @@ import { dmy, dmyNum } from "../../lib/format.js";
 import { INV_STATUS_TONE } from "../../lib/constants.js";
 import ShipmentWizard from "../shipments/ShipmentWizard.jsx";
 import { portsFor } from "../../lib/ports.js";
-import { docInMode, listFor, modeLabel, shipComplete, shipMode, splitVessel, withVessel } from "../../lib/modes.js";
+import { docInMode, listFor, lutYes, modeLabel, shipComplete, shipMode, splitVessel, withVessel } from "../../lib/modes.js";
 import { useTransportLoader } from "../../lib/loaderMode.js";
 
 /* Documents — the export papers, generated live.
@@ -91,6 +91,7 @@ function PreShipPanel({ inv, onWizard }) {
     ["skids", "No. of skids", "number"], ["skidWt", "Skid wt (kg)", "number"],
     ["freight", "Approx freight (US$)", "number"], ["exRate", "Exchange rate ₹/$", "number"],
     ["otherRef", "Other reference(s)", "text"],
+    ["lut", "Export under LUT", "yesno"],
   ] : [
     ["container", "Container No.", "text"], ["seal", "Seal No.", "text"],
     ["blNo", "BL No.", "text"], ["blDate", "BL Date", "date"], ["tareWt", "Tare wt (kg)", "number"],
@@ -99,6 +100,9 @@ function PreShipPanel({ inv, onWizard }) {
     // Printed beside the buyer's orders on the custom invoice and the packing
     // lists — "Other Reference(s):" (V-7.13.0; before, only the 3-step shipment had it).
     ["otherRef", "Other reference(s)", "text"],
+    /* Export under LUT (V-7.14.0): purchases at GST 0.10 %, the custom
+       invoice at 18 % with nothing charged, "Under LUT No. … DT …". */
+    ["lut", "Export under LUT", "yesno"],
   ];
 
   return (
@@ -124,7 +128,13 @@ function PreShipPanel({ inv, onWizard }) {
       <div className="ship-fields">
         {F.map(([k, label, type]) => (
           <Field key={k} label={label}>
-            {LISTED[k] ? (
+            {type === "yesno" ? (
+              <Select className="input-sm" value={lutYes(f[k]) ? "yes" : "no"} aria-label={label}
+                onChange={(e) => setF((p) => ({ ...p, [k]: e.target.value === "yes" }))}>
+                <option value="no">No — IGST paid</option>
+                <option value="yes">Yes — under LUT</option>
+              </Select>
+            ) : LISTED[k] ? (
               <Select className="input-sm" value={f[k] ?? ""} aria-label={label} placeholder="— select —"
                 onChange={(e) => setF((p) => ({ ...p, [k]: e.target.value }))}>
                 <option value="">— select —</option>

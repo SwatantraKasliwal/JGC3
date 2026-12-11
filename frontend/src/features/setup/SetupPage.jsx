@@ -76,6 +76,10 @@ const SUPPLIER_SCHEMA = [
     hint: "Buying commission on this supplier's goods, as a % of the purchase value — e.g. Hansa 3. Left blank, none. Costing and the price list charge it.",
   },
   {
+    key: "gst_office", label: "GST office", type: "textarea", span: 2,
+    hint: "The supplier's GST jurisdictional office, a line to a line — e.g. The Asst Commissioner of UTGST & CGST / Udyog Bhavan, 3rd Floor, / Bhenslore / Kunta / DAMAN. The GST declaration of an export under LUT is addressed to it.",
+  },
+  {
     key: "weights", label: "Weights", type: "select", allowEmpty: false,
     options: [{ value: "auto", label: "Auto" }, { value: "manual", label: "Manual" }],
     hint: "Whether this supplier's box weights are worked out or entered by hand",
@@ -114,7 +118,7 @@ const BUYER_SCHEMA = (portOpts) => [
 
 // The add forms start from the same blanks the edit modals save back to, so a
 // field can never exist in one and be missing from the other.
-const BLANK_SUPPLIER = { code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", gst_pct: "", cartons: "Yes", commission_pct: "" };
+const BLANK_SUPPLIER = { code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", gst_pct: "", cartons: "Yes", commission_pct: "", gst_office: "" };
 /* The Yes / No the form shows for what the API keeps as true / false. */
 const supplierForm = (s) => ({ ...s, cartons: s.cartons === false ? "No" : "Yes" });
 const BLANK_BUYER = {
@@ -334,6 +338,11 @@ export default function SetupPage() {
                     onChange={(e) => setSDraft({ ...sDraft, commission_pct: e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1") })} />
                 </Field>
               </div>
+              <Field label="GST office" hint="The supplier's GST jurisdictional office, a line to a line. The GST declaration of an export under LUT is addressed to it.">
+                <textarea className="input" rows={3} style={{ resize: "vertical", fontFamily: "inherit" }}
+                  value={sDraft.gst_office} onChange={(e) => setSDraft({ ...sDraft, gst_office: e.target.value })}
+                  placeholder={"e.g. The Asst Commissioner of UTGST & CGST\nUdyog Bhavan, 3rd Floor,\nDAMAN"} />
+              </Field>
               <div>
                 <Btn icon={Plus} disabled={!sDraft.name || createSupplier.isPending} onClick={() => createSupplier.mutate(
                   { ...EMPTY_SUPPLIER, ...sDraft, gst_pct: gstOf(sDraft.gst_pct), commission_pct: gstOf(sDraft.commission_pct), code: sDraft.code || sDraft.name.slice(0, 2).toUpperCase() },

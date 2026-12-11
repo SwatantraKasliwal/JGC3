@@ -41,5 +41,5 @@ export const EMPTY_ITEM = {
 };
 
 export const EMPTY_SUPPLIER = {
-  code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", weights: "auto", gst_pct: null,
+  code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", weights: "auto", gst_pct: null, gst_office: "",
 };
