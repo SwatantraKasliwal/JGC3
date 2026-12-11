@@ -1,4 +1,4 @@
-import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, fitsOnePage, gstinLine, marksLines, CI_HSN_ROWS, CI_P1_BODY, CI_P1_TOP, CI_P2_TOP, CI_PCT, CI_PLAIN, CI_USD, CI_USDT, L, P7, RUPEE, USD, addrLines, amountWords, ciMarks, ciP2Body, ddmm, esc, exRate, fitSheet, formGrid, formLogo, goodsWrapped, gstFor, hsnRuns, hsnText, inr, invoiceBands, invoiceLayout, num, numOrText, orderBox, packagesText, proformaRefOf, rangeRefs, sum, usd, wbFixed, wbRupee } from "./common.js";
+import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, lutOn, lutRef, supplyLine, fitsOnePage, gstinLine, marksLines, CI_HSN_ROWS, CI_P1_BODY, CI_P1_TOP, CI_P2_TOP, CI_PCT, CI_PLAIN, CI_USD, CI_USDT, L, P7, RUPEE, USD, addrLines, amountWords, ciMarks, ciP2Body, ddmm, esc, exRate, fitSheet, formGrid, formLogo, goodsWrapped, gstFor, hsnRuns, hsnText, inr, invoiceBands, invoiceLayout, num, numOrText, orderBox, packagesText, proformaRefOf, rangeRefs, sum, usd, wbFixed, wbRupee } from "./common.js";
 import { LOGO_SRC, imgTag } from "../logo.js";
 import { colLetter } from "../xlsx.js";
 
@@ -13,11 +13,23 @@ export function customsLayout(ctx, bands) {
   return { one, room, codes, ...invoiceLayout(bands, one ? room : undefined) };
 }
 
+/* Exported under LUT (V-7.14.0) the invoice charges no IGST: each line still
+   states its rate (18 %) with 0 against it, the two GST columns are headed
+   "UNDER LUT NO : … DT …" from Setup → Statutory details, and the
+   declaration reads WITHOUT PAYMENT — as the CA's own copy has it
+   (Docs/Jaikvin Process/LUT/Custom Invoice-1021.xlsx). */
+const lutHead = (ctx) => {
+  if (!lutOn(ctx)) return null;
+  const { no, date } = lutRef(ctx);
+  return ["UNDER LUT NO :", no, `DT ${date}`];
+};
+
 export function customsInvoiceSheets(ctx) {
   const E = ctx.EXPORTER, b = ctx.buyer, s = ctx.inv.ship || {};
   const rows = L(ctx), ex = exRate(ctx);
   const bands = invoiceBands(ctx, undefined, { pipeLen: true });
   const { p1, p2, one, room } = customsLayout(ctx, bands);
+  const lutH = lutHead(ctx);
   const marks = ciMarks(ctx, rows);
   const mk = marksLines(ctx, marks);
 
@@ -164,6 +176,12 @@ export function customsInvoiceSheets(ctx) {
       [4, { v: s.bankAddr || "", s: { ...C.lbl, border: "rb" } }]], 12.75);
   }
 
+  /* The GST Rate and GST Amount columns over rows 23-25: blank, or under LUT
+     its three lines (3 = the number and date on one line). */
+  const gstHead = (i) => (lutH
+    ? [[2, { v: i === 3 ? `${lutH[1]} ${lutH[2]}` : lutH[i], s: { ...C.ctr, border: "lr" } }]]
+    : blank(2, { ...C.txt, border: "lr" }));
+
   /* Row 22 is the column header of the goods, and 23-25 the marks and the
      description that stand beside them. Both pages carry them. */
   function goodsHead(grid, mirror) {
@@ -180,13 +198,15 @@ export function customsInvoiceSheets(ctx) {
         : { v: `${packagesText(ctx, rows)} CONTAINING`, s: { ...C.txt, border: "lr", align: "left" } }],
       [2, { v: `${priced} IN US$`, s: { ...C.ctr, border: "lr" } }],
       [2, { v: `${priced} IN INR`, s: { ...C.ctr, border: "lr" } }],
-      ...blank(2, { ...C.txt, border: "lr" })]);
+      ...gstHead(0)]);
     row([[1, M(mk[1], "A24")],
       [4, mirror ? { f: "Page1!B24", s: { ...C.txt, border: "lr", align: "left" } }
         : { v: desc2[0], s: { ...C.txt, border: "lr", align: "left" } }],
       ...blank(2, { ...C.txt, border: "lr" }),
       [2, { v: `EX. RATE @ Rs.${num(ex)}`, s: { ...C.txt, border: "lr", align: "center" } }],
-      ...blank(2, { ...C.txt, border: "lr" })], 12.75);
+      // Page 2 has no third line here (its row 25 is the balance brought
+      // forward), so the LUT's date joins its number.
+      ...gstHead(mirror ? 3 : 1)], 12.75);
   }
 
   /* One line of the goods frame, whichever page it lands on. */
@@ -227,7 +247,8 @@ export function customsInvoiceSheets(ctx) {
       [1, { f: `I${at}/E${at}`, s: G.inrC }],
       [1, { f: `G${at}*${ex}`, s: G.inr }],
       [1, { v: gst, t: "n", s: G.pct }],
-      [1, { f: `ROUND(I${at}*J${at},)`, s: G.inr }],
+      // Under LUT the rate stands and nothing is charged.
+      [1, lutH ? { v: 0, t: "n", s: G.inr } : { f: `ROUND(I${at}*J${at},)`, s: G.inr }],
     );
     row(cells);
   }
@@ -243,7 +264,7 @@ export function customsInvoiceSheets(ctx) {
     const P7 = (v, edge) => [7, { v, s: { ...C.txt, border: edge } }];
     row([P7("Declaration:-", "l"), R4("", "r")], 12.75);
     row([P7("We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.", "l"), R4("", "r")], 12.75);
-    row([L7("SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX", "l"), R4("", "r")], 12.75);
+    row([L7(supplyLine(ctx), "l"), R4("", "r")], 12.75);
     // The air invoice claims nothing under RoDTEP; its last line is left blank.
     row([L7(air ? "" : "We intend to claim rewards under RoDTEP", "lb"), R4(" PROPRIETOR", "rb", CI_PLAIN)]);
   }
@@ -358,7 +379,7 @@ export function customsInvoiceSheets(ctx) {
   // Row 25 closes the description box; Page 2 mirrors it rather than repeat it.
   g1.row([[1, { v: mk[2], s: { ...C.txt, border: "lr" } }],
     [4, { v: desc2[1], s: { ...C.txt, border: "lr", align: "left" } }],
-    ...blank(6, { ...C.txt, border: "lr" })], 12.75);
+    ...blank(4, { ...C.txt, border: "lr" }), ...gstHead(2)], 12.75);
   const p1Body = one ? room : CI_P1_BODY;
   for (let i = 0; i < p1Body; i++) bodyLine(g1, p1[i], CI_P1_TOP + i);
 
@@ -532,6 +553,7 @@ export function customsInvoiceHtml(ctx) {
   const rows = L(ctx), ex = exRate(ctx);
   const bands = invoiceBands(ctx, undefined, { pipeLen: true });
   const { p1, p2, one, room } = customsLayout(ctx, bands);
+  const lutH = lutHead(ctx);
   const marks = ciMarks(ctx, rows);
   const mk = marksLines(ctx, marks);
   const desc3 = goodsWrapped(bands, 42, 3);
@@ -552,6 +574,8 @@ export function customsInvoiceHtml(ctx) {
 
   const td = (v, cls = "", span = 1) =>
     `<td${span > 1 ? ` colspan="${span}"` : ""}${cls ? ` class="${cls}"` : ""}>${v == null || v === "" ? "&nbsp;" : v}</td>`;
+  // The GST columns over rows 23-25: blank, or the LUT's three lines.
+  const gstHeadH = (i) => (lutH ? td(esc(lutH[i]), "c lr", 2) : `${td("", "lr")}${td("", "lr")}`);
 
   /* On screen a figure has to read exactly as the cell it copies. The form
      itself is typed in formats that carry no separators — "$"0.00 for the
@@ -609,10 +633,10 @@ export function customsInvoiceHtml(ctx) {
     <tr>${td("Marks &amp; Nos.", "h l")}${td("No &amp; Kinds of Pkgs   Description of Goods", "h", 3)}
       ${["Quantity", "Rate", "Amount", "Rate", "Taxable Amount", "GST Rate", "GST Amount"].map((h) => td(h, "h")).join("")}</tr>
     <tr>${td(esc(mk[0]), "lr")}${td(esc(`${packagesText(ctx, rows)} CONTAINING`), "l lr", 4)}
-      ${td(esc(`${priced} IN US$`), "c lr", 2)}${td(esc(`${priced} IN INR`), "c lr", 2)}${td("", "lr")}${td("", "lr")}</tr>
+      ${td(esc(`${priced} IN US$`), "c lr", 2)}${td(esc(`${priced} IN INR`), "c lr", 2)}${gstHeadH(0)}</tr>
     <tr>${td(esc(mk[1]), "lr")}${td(esc(desc2[0]), "l lr", 4)}${td("", "lr")}${td("", "lr")}
-      ${td(esc(`EX. RATE @ Rs.${num(ex)}`), "c lr", 2)}${td("", "lr")}${td("", "lr")}</tr>
-    <tr>${td(esc(mk[2]), "lr")}${td(esc(desc2[1]), "l lr", 4)}${td("", "lr").repeat(6)}</tr>`;
+      ${td(esc(`EX. RATE @ Rs.${num(ex)}`), "c lr", 2)}${gstHeadH(1)}</tr>
+    <tr>${td(esc(mk[2]), "lr")}${td(esc(desc2[1]), "l lr", 4)}${td("", "lr").repeat(4)}${gstHeadH(2)}</tr>`;
 
   let lastLenH = false;
   const line = (l) => {
@@ -629,6 +653,7 @@ export function customsInvoiceHtml(ctx) {
     const { band, r } = l;
     const rate = band.per100 ? r.fobPc * 100 : r.fobPc;
     const g = gstFor(ctx, r.it, r.supId), tax = r.fobTotal * ex;
+    const gAmt = lutH ? 0 : Math.round(tax * g);
     const cells = [td(esc(r.it.code), "c"), td(esc(r.it.size), "c", band.len ? 1 : 2)];
     if (band.len) cells.push(td(esc(r.it.length), "c"));
     /* Where each figure sits in its column is the cell's own setting on their
@@ -641,7 +666,7 @@ export function customsInvoiceHtml(ctx) {
       `<td class="c" data-t="inr" data-v="${r.pieces ? tax / r.pieces : 0}">${ciInr(r.pieces ? tax / r.pieces : 0)}</td>`,
       `<td class="r" data-t="inr" data-v="${tax}">${ciInr(tax)}</td>`,
       `<td class="c">${Number((g * 100).toFixed(2))}%</td>`,
-      `<td class="r" data-t="inr" data-v="${Math.round(tax * g)}">${ciInr(Math.round(tax * g))}</td>`,
+      `<td class="r" data-t="inr" data-v="${gAmt}">${ciInr(gAmt)}</td>`,
     );
     return `<tr class="ln">${td("", "v")}${cells.join("")}</tr>`;
   };
@@ -651,13 +676,15 @@ export function customsInvoiceHtml(ctx) {
     <tr>${td(esc(E.pan ? `PAN No: ${E.pan}` : ""), "k lf", 7)}${td("", "rt0", 4)}</tr>
     <tr>${td("Declaration:-", "lf", 7)}${td("", "rt0", 4)}</tr>
     <tr>${td("We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.", "lf", 7)}${td("", "rt0", 4)}</tr>
-    <tr>${td("SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX", "k lf", 7)}${td("", "rt0", 4)}</tr>
+    <tr>${td(supplyLine(ctx), "k lf", 7)}${td("", "rt0", 4)}</tr>
     <tr>${td(air ? "" : "We intend to claim rewards under RoDTEP", "k lf bb", 7)}${td(" PROPRIETOR", "k rt0 bb r", 4)}</tr>`;
 
   const cfUsd = p1.reduce((n, l) => n + (l.kind === "item" ? l.r.fobTotal : 0), 0);
   const cfTax = cfUsd * ex;
-  const cfGst = p1.reduce((n, l) => n + (l.kind === "item" ? Math.round(l.r.fobTotal * ex * gstFor(ctx, l.r.it, l.r.supId)) : 0), 0);
-  const gstAll = rows.reduce((n, r) => n + Math.round(r.fobTotal * ex * gstFor(ctx, r.it, r.supId)), 0);
+  // The GST a line is charged: its rate on its rupees, or nothing under LUT.
+  const gstOn = (r) => (lutH ? 0 : Math.round(r.fobTotal * ex * gstFor(ctx, r.it, r.supId)));
+  const cfGst = p1.reduce((n, l) => n + (l.kind === "item" ? gstOn(l.r) : 0), 0);
+  const gstAll = rows.reduce((n, r) => n + gstOn(r), 0);
 
   const colg = `<colgroup>${[12.6, 12.9, 10.8, 10.8, 10.8, 12.1, 12.1, 12.1, 15.5, 12.1, 12.1]
     .map((w) => `<col style="width:${(w / 133.9) * 100}%">`).join("")}</colgroup>`;
@@ -706,7 +733,7 @@ export function customsInvoiceHtml(ctx) {
         ${td("", "bx")}${td("", "bx")}${td("", "bx")}${td("", "bx")}</tr>`;
       const mine = rows.filter((r) => hsnText(r.it) === hsn);
       const pcs = sum(mine, "pieces"), val = sum(mine, "fobTotal");
-      const tax = val * ex, g = mine.reduce((n, r) => n + Math.round(r.fobTotal * ex * gstFor(ctx, r.it, r.supId)), 0);
+      const tax = val * ex, g = mine.reduce((n, r) => n + gstOn(r), 0);
       return `<tr>${td("", "lf")}${td(esc(`HSN CODE : ${hsn}`), "k bx", 2)}
         ${td(ciInt(pcs), "bx c")}${td(ciUsd(val), "bx r")}${td(ciInr(tax), "bx r", 2)}
         ${td(ciInr(0), "bx r")}${td(ciInr(0), "bx r")}${td(ciInr(g), "bx r")}${td(ciInr(g), "bx r")}</tr>`;

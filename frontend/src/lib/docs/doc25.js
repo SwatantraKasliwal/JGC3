@@ -1,4 +1,4 @@
-import { L, ddmm, esc, exRate, gstFor, num, sum, tableOf } from "./common.js";
+import { L, ddmm, esc, exRate, gstFor, lutOn, num, sum, tableOf } from "./common.js";
 
 /* 25 · E-invoice. The IRN header, then the goods a little way down the page
    with the tax on each — IGST rounded to the whole rupee line by line, as the
@@ -7,13 +7,15 @@ export const B_25 = (ctx) => {
   const rows = L(ctx), ex = exRate(ctx), s = ctx.inv.ship || {};
   const taxOf = (r) => r.fobTotal * ex;
   const rate = (r) => gstFor(ctx, r.it, r.supId);
-  const igstOf = (r) => Math.round(taxOf(r) * rate(r));
+  // Under LUT (V-7.14.0) the rate stands and no IGST is charged, as on 18.
+  const lut = lutOn(ctx);
+  const igstOf = (r) => (lut ? 0 : Math.round(taxOf(r) * rate(r)));
   const cols = [
     { h: "Code", f: (r) => esc(r.it.code) }, { h: "HSN", f: (r) => esc(r.it.hsn) }, { h: "Description", f: (r) => esc(r.it.description) },
     { h: "Qty", r: 1, key: "qty", t: "int", v: (r) => r.pieces, f: (r) => r.pieces.toLocaleString("en-IN") },
     { h: "Taxable ₹", r: 1, key: "taxable", t: "inr", v: taxOf, f: (r) => num(taxOf(r)) },
     { h: "IGST %", c: 1, f: (r) => `${Number((rate(r) * 100).toFixed(2))}%` },
-    { h: "IGST ₹", r: 1, key: "igst", t: "inr", fml: (r) => `ROUND({taxable}*${rate(r)},0)`, f: (r) => num(igstOf(r)) },
+    { h: "IGST ₹", r: 1, key: "igst", t: "inr", fml: (r) => (lut ? "0" : `ROUND({taxable}*${rate(r)},0)`), f: (r) => num(igstOf(r)) },
     { h: "Total ₹", r: 1, key: "total", t: "inr", fml: "{taxable}+{igst}", f: (r) => num(taxOf(r) + igstOf(r)) },
   ];
   const tax = sum(rows, "fobTotal") * ex, gst = rows.reduce((a, r) => a + igstOf(r), 0);

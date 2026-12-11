@@ -15,7 +15,7 @@ import { ADDR_ASPECT, HEAD27_ASPECT, HEAD27_SRC, LOGO_SRC, SIGN_ASPECT, SIGN_SRC
 import { colLetter, fontCss } from "../xlsx.js";
 import { calibriLines, calibriRunLines } from "../calibri.js";
 import { boreMm } from "../sequence.js";
-import { shipMode, flightLegs } from "../modes.js";
+import { shipMode, flightLegs, lutYes } from "../modes.js";
 import { cleanPack, fromOrders, packKind } from "../packaging.js";
 import { groupFamily } from "../productGroups.js";
 import { roundGross, roundsGross } from "../weights.js";
@@ -61,13 +61,40 @@ export function intraState(ctx, supId) {
   return String(s.gstin || "").trim().startsWith(HOME_STATE.code);
 }
 
-export const pctText = (x) => `${Number((x * 100).toFixed(2))}%`;
+/* A rate under 1 % keeps both its places — the LUT's "0.10%", "0.05%". */
+export const pctText = (x) => (x > 0 && x < 0.01 ? `${(x * 100).toFixed(2)}%` : `${Number((x * 100).toFixed(2))}%`);
+
+/* ---- export under LUT (V-7.14.0) -------------------------------------------
+   A shipment ticked "Export under LUT" (Shipment details) is exported without
+   payment of IGST, under the Letter of Undertaking in Setup → Statutory
+   details. Its goods are bought from the factories at the merchant exporter's
+   concessional 0.1 % (Notification 40/2017 & 41/2017): IGST @ 0.10 % from a
+   factory outside Maharashtra, CGST 0.05 % + SGST 0.05 % from one inside it.
+   The custom invoice still states 18 % on each line, with nothing charged.
+   Only an invoice can be under LUT — the PO-stage papers never are. */
+export const LUT_RATE = 0.001;
+export const lutOn = (ctx) => {
+  if (!ctx || ctx.po) return false;
+  return lutYes(ctx.inv?.ship?.lut);
+};
+
+/* The LUT as the papers name it — its number and date from Setup → Statutory
+   details, a rule left to write them in while they are blank. */
+export const lutRef = (ctx) => {
+  const E = ctx.EXPORTER || {};
+  return { no: E.lut || "______________", date: E.lutDate || "__________" };
+};
+
+/* The invoice's declaration of how it is supplied (18, 31). */
+export const supplyLine = (ctx) => (lutOn(ctx)
+  ? "SUPPLY MEANT FOR EXPORT WITHOUT PAYMENT OF INTEGRATED TAX"
+  : "SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX");
 
 /* How one supplier's goods are taxed: its rate (18 % unless Setup gives it
    one) and the heads it falls under — CGST + SGST at half the rate each
-   inside Maharashtra, IGST at the full rate outside it. */
+   inside Maharashtra, IGST at the full rate outside it. Under LUT, 0.1 %. */
 export function supplierTax(ctx, supId) {
-  const rate = supplierGst(ctx, supId) ?? 0.18;
+  const rate = lutOn(ctx) ? LUT_RATE : supplierGst(ctx, supId) ?? 0.18;
   const intra = intraState(ctx, supId);
   const heads = intra
     ? [{ name: "CGST", rate: rate / 2 }, { name: "SGST", rate: rate / 2 }]
@@ -873,6 +900,46 @@ export const supplierParty = (s) => [`Messrs.${String(s.name || "").replace(/,\s
 
 export const poRefOf = (ctx, s) => `${orderRefOf(ctx)}-${s.code || ""} DT ${ddmm(ctx.inv.date)}`;
 
+/* An ISO date `days` before another, as an ISO date again. */
+export const daysBefore = (iso, days) => {
+  if (!iso) return "";
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return "";
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+};
+
+/* The purchase order an invoice's goods are bought from a factory under
+   (Suppliers' Reports → Purchase order, V-7.14.0) — what the GST declaration
+   and the GST documents cite. Its number is the buyer's order that cleared
+   the most of that factory's boxes on the invoice (the older order on a
+   tie), with the factory's code after it ("2036486-OS"); it is dated ten days
+   before the invoice. Without the clearing ledger, the first order on the
+   factory's lines. */
+export function lutPoOf(ctx, sid) {
+  const s = supFor(ctx, sid);
+  const lines = (ctx.inv?.lines || []).filter((l) => l.supplierId === sid);
+  const legs = ctx.inv?.poLegs;
+  const tally = new Map();                       // po → { boxes, date }
+  if (legs) {
+    lines.forEach((l) => (legs[l.itemId] || []).forEach((x) => {
+      const t = tally.get(x.po) || { boxes: 0, date: x.date || "" };
+      t.boxes += Number(x.boxes) || 0;
+      if (x.date && (!t.date || x.date < t.date)) t.date = x.date;
+      tally.set(x.po, t);
+    }));
+  }
+  let po = [...tally.entries()]
+    .sort((a, b) => b[1].boxes - a[1].boxes || String(a[1].date).localeCompare(String(b[1].date)) || String(a[0]).localeCompare(String(b[0])))[0]?.[0];
+  if (!po) {
+    const mine = new Set(lines.map((l) => l.itemId));
+    po = (ctx.buyerMaster || []).filter((r) => mine.has(r.itemId)).map((r) => r.po).sort()[0] || ctx.buyer?.orderNo || "";
+  }
+  const date = daysBefore(ctx.inv?.date, 10);
+  const no = `${po}${s.code ? `-${s.code}` : ""}`;
+  return { po, no, date, ref: `${no} DT ${ddmm(date)}` };
+}
+
 /* The exporter's own lines, as the letterhead prints them. */
 export const addrLines = (E) => String(E.addr || "").split(",").reduce((out, part) => {
   const line = out[out.length - 1];
@@ -910,7 +977,9 @@ export function yourRefLines(t) {
   return at > 0 ? [s.slice(0, at), s.slice(at + 1)] : [s, ""];
 }
 
-export function supplierLetterSheet(ctx, s, arr) {
+/* `opts.ref` gives the order's own number and date in place of the PO-stage
+   one — the purchase order raised off an invoice (8A, V-7.14.0). */
+export function supplierLetterSheet(ctx, s, arr, opts = {}) {
   const E = ctx.EXPORTER;
   const addr = letterAddr(E);
   const groups = rangesOf(arr);
@@ -948,7 +1017,7 @@ export function supplierLetterSheet(ctx, s, arr) {
   // 2-7 · letterhead on the left, the order's particulars boxed on the right
   r = row([c(E.name, st("brand", B("lrt"), { align: "right", fmt: TXT })), E0(B("t")), E0(B("rt")),
     c("Purchase Order", st("refbb", B("lt"), { shrink: true, fmt: TXT })),
-    c(poRefOf(ctx, s), st("ref", B("rt"), { fmt: TXT })), E0(B("t")), E0(B("rt"))], 12.75);
+    c(opts.ref || poRefOf(ctx, s), st("ref", B("rt"), { fmt: TXT })), E0(B("t")), E0(B("rt"))], 12.75);
   M(`A${r}`, `C${r + 1}`); M(`E${r}`, `G${r}`);
   r = row([E0(B("l")), E0(B("")), E0(B("r")),
     c("No and Date :", st("refbb", B("lb"), { fmt: TXT })),
@@ -2083,7 +2152,7 @@ const A4_SET = { pt: 11, line: A4_LINE_PT, gap: A4_GAP_PT, fonts: A4_FONT, bold:
    blank line's worth between paragraphs, as Numbering/11 is (V-7.13.0). */
 const DL_FONT = { base: "d12", letb: "d12b", letu: "d12u", letbu: "d12bu" };
 const DL_LINE_PT = 14.65;
-const DL_SET = { pt: 12, line: DL_LINE_PT, gap: DL_LINE_PT, fonts: DL_FONT, bold: "d12b" };
+export const DL_SET = { pt: 12, line: DL_LINE_PT, gap: DL_LINE_PT, fonts: DL_FONT, bold: "d12b" };
 const A4_SET12 = { ...DL_SET };
 const setOf = (G) => (G.a4 ? (G.t12 ? A4_SET12 : A4_SET) : DL_SET);
 const MAX_ROW_PT = 409;
@@ -4952,7 +5021,8 @@ export function ewx29Rows(ctx, rows = L(ctx)) {
   const R = (...cells) => ({ cells });
   const goods = ewxGoods(ctx, rows);
   const taxable = goods.reduce((a, g) => a + g.taxable, 0);
-  const igst = goods.reduce((a, g) => a + g.taxable * g.rate / 100, 0);
+  // Under LUT (V-7.14.0) the rate is stated and no IGST is charged.
+  const igst = lutOn(ctx) ? 0 : goods.reduce((a, g) => a + g.taxable * g.rate / 100, 0);
   /* The goods leave the factory that made them. One supplier and the bill names
      it; several and it names the exporter, whose invoice the movement is on. */
   const sups = [...new Set(rows.map((r) => r.supId))].map((id) => supFor(ctx, id));

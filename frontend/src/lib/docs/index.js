@@ -7,6 +7,8 @@ import { B_6 } from "./doc6.js";
 import { B_7A } from "./doc7A.js";
 import { B_7 } from "./doc7.js";
 import { B_8 } from "./doc8.js";
+import { B_8A, lutPoDocs } from "./doc8A.js";
+import { B_8B, B_8C, B_30A, gstDeclarationDocs, gstDocumentsDocs, gstProofDocs } from "./lutLetters.js";
 import { B_9 } from "./doc9.js";
 import { B_10 } from "./doc10.js";
 import { B_11A } from "./doc11A.js";
@@ -42,6 +44,7 @@ import { B_37 } from "./doc37.js";
 import { B_38 } from "./doc38.js";
 import { B_39 } from "./doc39.js";
 import { B_40 } from "./doc40.js";
+import { B_40A } from "./doc40A.js";
 import { buildBalanceReport, despatchSupplierDocs, esc, ewaySupplierDocs, supplierPoDocs } from "./common.js";
 import { SHEET_FONT_CSS } from "../sheetFont.js";
 import { FORM_SKIP, GRID_CSS, downloadDocsExcel, downloadDocsWord, downloadPDF } from "../download.js";
@@ -103,6 +106,9 @@ const B = {
   "7A": B_7A,
   "7": B_7,
   "8": B_8,
+  "8A": B_8A,
+  "8B": B_8B,
+  "8C": B_8C,
   "9": B_9,
   "10": B_10,
   "11A": B_11A,
@@ -129,6 +135,7 @@ const B = {
   "28": B_28,
   "29": B_29,
   "30": B_30,
+  "30A": B_30A,
   "31": B_31,
   "32": B_32,
   "33": B_33,
@@ -139,6 +146,7 @@ const B = {
   "38": B_38,
   "39": B_39,
   "40": B_40,
+  "40A": B_40A,
 };
 
 /* ---- catalogue + public API ---- */
@@ -152,7 +160,10 @@ export const DOC_GROUPS = [
   /* Boxes & volume opens the PO set (V-7.12.0): the pre-shipment sheet raised
      off the order itself, up to its taxable sales in dollars (12P). */
   { k: "PO", t: "PO Reports", hint: "Raised when the buyer places an order", docs: ["12P", "2", "3", "4", "5", "6"], source: "po" },
-  { k: "SUP", t: "Suppliers' Reports", hint: "Raised when suppliers deliver boxes", docs: ["7", "8", "9", "10", "11"] },
+  /* Purchase order (8A) follows the Purchase sheet it is raised off; the GST
+     declaration and GST documents (8B, 8C) go to the factory with it, for an
+     export under LUT (V-7.14.0). */
+  { k: "SUP", t: "Suppliers' Reports", hint: "Raised when suppliers deliver boxes", docs: ["7", "8", "8A", "8B", "8C", "9", "10", "11"] },
   /* 23 · Suppliers' details is filed under Other Reports in the client's own
      menu, but it also travels with the pre-shipment set, so it is listed under
      both heads. A paper may belong to more than one head: the command palette
@@ -160,7 +171,7 @@ export const DOC_GROUPS = [
   { k: "PRE", t: "Pre-Shipment Reports", hint: "Everything customs needs before loading", docs: ["12", "13", "14", "15", "16", "16A", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "26A", "27", "28", "29"] },
   /* Costing (35) closes the Post Shipment set (V-7.11.0): it is opened with the
      invoice picked at the head of the page, after the bank's regularisation. */
-  { k: "POST", t: "Post Shipment Reports", hint: "Sent after the container sails, incl. bill regularisation for the bank — and the container's costing", docs: ["30", "31", "32", "33", "34", "40", "35"] },
+  { k: "POST", t: "Post Shipment Reports", hint: "Sent after the container sails, incl. bill regularisation for the bank — and the container's costing", docs: ["30", "31", "32", "33", "34", "30A", "40", "40A", "35"] },
   { k: "OTH", t: "Other Reports", hint: "Supplier details and balance registers", docs: ["23", "38", "36", "37", "39"] },
 ];
 
@@ -171,12 +182,12 @@ export const DOC_GROUPS = [
    listed under tells them apart — or docFullTitle, off the menu. */
 export const DOC_META = {
   "2A": "Master", "2": "Barcode", "3": "Packing", "4": "Purchase", "5": "Sales", "6": "Suppliers’ PO",
-  "7A": "Master (7A)", "7": "Packing", "8": "Purchase", "9": "Sales", "10": "E-way (inward)", "11A": "Delivery order", "11": "Delivery instr.",
+  "7A": "Master (7A)", "7": "Packing", "8": "Purchase", "8A": "Purchase order", "8B": "GST declaration", "8C": "GST documents", "9": "Sales", "10": "E-way (inward)", "11A": "Delivery order", "11": "Delivery instr.",
   "12": "Boxes & volume", "12P": "Boxes & volume", "13": "Export value decl.", "14": "SCOMET", "15": "SDF", "16": "RoDTEP", "16A": "Origin decl. (air)", "17": "Proforma", "18": "Custom invoice",
   "19": "Packing list", "20": "Packing itemwise", "21": "Packaging decl.", "22": "Letter to CHA", "23": "Supplier details", "24": "BL annexure",
-  "25": "E-invoice", "26": "Shipping instr.", "26A": "AWB instr. (air)", "27": "VGM", "28": "Cost sheets", "29": "E-way (export)", "30": "Letter to buyer",
+  "25": "E-invoice", "26": "Shipping instr.", "26A": "AWB instr. (air)", "27": "VGM", "28": "Cost sheets", "29": "E-way (export)", "30": "Letter to buyer", "30A": "GST documents (second lot)",
   "31": "Commercial invoice", "32": "Packing", "33": "Packaging decl.", "34": "CWD", "35": "Costing", "36": "Balance, supplier",
-  "37": "Balance, item", "38": "Supply details", "39": "Balance boxes/vol", "40": "Bill regularisation",
+  "37": "Balance, item", "38": "Supply details", "39": "Balance boxes/vol", "40": "Bill regularisation", "40A": "Export request letter",
 };
 
 /* What a paper is called where its menu head stands over it. */
@@ -187,6 +198,8 @@ export const docTitle = (no) => DOC_META[no] || "Document";
 const DOC_FULL = {
   "12P": "Boxes & volume (PO)",
   "7": "Packing (Supplier)", "8": "Purchase (Supplier)", "9": "Sales (Supplier)",
+  "8A": "Purchase order (Supplier)", "8B": "GST declaration (LUT)", "8C": "GST documents (LUT)",
+  "30A": "GST documents, second lot (LUT)", "40A": "Export request letter (bank)",
   "32": "Packing (Buyer)", "33": "Packaging decl. (Buyer)",
 };
 export const docFullTitle = (no) => DOC_FULL[no] || docTitle(no);
@@ -207,7 +220,11 @@ export const isPoDoc = (no) => PO_DOCS.includes(String(no));
 /* The three papers each supplier receives on their own, rather than as one
    combined sheet: the purchase order, the inward e-way bill and the despatch
    instruction. */
-export const SUPPLIER_SPLIT_DOCS = { 6: supplierPoDocs, 10: ewaySupplierDocs, 11: despatchSupplierDocs };
+export const SUPPLIER_SPLIT_DOCS = {
+  6: supplierPoDocs, 10: ewaySupplierDocs, 11: despatchSupplierDocs,
+  // The papers of an export under LUT, each factory's its own (V-7.14.0).
+  "8A": lutPoDocs, "8B": gstDeclarationDocs, "8C": gstDocumentsDocs, "30A": gstProofDocs,
+};
 
 export function supplierSplitDocs(no, ctx) {
   const fn = SUPPLIER_SPLIT_DOCS[String(no)];

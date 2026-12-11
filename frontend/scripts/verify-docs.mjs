@@ -785,6 +785,73 @@ group("V-7.13.0", () => {
     && /<td class="eb fv" colspan="2">FREMANTLE<\/td>/.test(h23), (h23.match(/<td[^>]*>DEMO\/2 DT[^<]*<\/td>/) || [""])[0]);
 });
 
+// 11 · V-7.14.0 — export under LUT: purchases at 0.1 %, the custom invoice at
+// 18 % with nothing charged, the purchase order raised off the invoice, the GST
+// letters to the factories and the bank's request letter.
+const lutData = JSON.parse(JSON.stringify(D));
+lutData.invoices[1].ship = { ...ship, lut: true, sbNo: "8390273", sbDate: "2026-06-04", blNo: "110024001582", blDate: "2026-06-09",
+  gstDocRef: "JG/2026/1063", gstDocDate: "2026-05-22", bank: "HDFC BANK LTD, GHATKOPAR (E) BRANCH" };
+lutData.suppliers[0].gst_office = "The Asst Commissioner of UTGST & CGST\nUdyog Bhavan, 3rd Floor,\nDAMAN";
+const lutCtx = docCtx({
+  invoice: lutData.invoices[1], items: lutData.items, buyers: lutData.buyers, suppliers: lutData.suppliers,
+  poLines: lutData.poLines, transports: [], invoices: lutData.invoices,
+  statutory: { lut_no: "AD270326012345X", lut_date: "2026-04-01", rcmc_no: "WR/331/2021-2022", rcmc_date: "2025-02-26" },
+});
+group("V-7.14.0 · LUT", () => {
+  const A = "V-7.14.0 · LUT";
+  check(A, "a shipment is under LUT only when ticked, and never at the PO stage",
+    C.lutOn(lutCtx) && !C.lutOn(ctx) && !C.lutOn(orderCtx712));
+  // 8 · Oswin (Daman) at IGST 0.10 %, Hansa (Maharashtra) at CGST + SGST 0.05 % each.
+  const t8 = text(html("8", lutCtx));
+  check(A, "8: IGST @ 0.10% and CGST / SGST @ 0.05%", /IGST @ 0\.10%/.test(t8) && /CGST @ 0\.05%/.test(t8) && /SGST @ 0\.05%/.test(t8));
+  check(A, "8: not under LUT, still 18%", /IGST @ 18%/.test(text(html("8"))));
+  const f8 = parts("8", lutCtx)[0].sheet.rows.flat().filter((x) => x && x.f).map((x) => x.f).join(" ");
+  check(A, "8: the Excel takes 0.10% by formula", /\*0\.10%/.test(f8) && /\*0\.05%/.test(f8), f8.slice(-160));
+  check(A, "10: the inward e-way bill at 0.10", /0\.10/.test(text(html("10", lutCtx))));
+  check(A, "6: the PO-stage supplier PO keeps 18%", /IGST @ 18% TO BE CHARGED/.test(text(html("6", orderCtx712))));
+  // 8A · the PO with the most of the factory's boxes, ten days before the invoice, no annexure.
+  const p8a = parts("8A", lutCtx);
+  const t8a = text(html("8A", lutCtx));
+  check(A, "8A: one purchase order per supplier, without an annexure", p8a.length === 2 && p8a.every((p) => p.sheets.length === 1));
+  check(A, "8A: numbered by the order with the most boxes, dated ten days before the invoice",
+    /PO-A-Oswin DT 22\.05\.2026/.test(t8a) && /PO-C-Hansa DT 22\.05\.2026/.test(t8a), (t8a.match(/PO-[A-D]-\w+ DT [\d.]+/g) || []).join(", "));
+  check(A, "8A: IGST @ 0.10% to be charged", /IGST @ 0\.10% TO BE CHARGED/.test(t8a));
+  // 18 · 18 % stated, nothing charged, under the LUT's number and date.
+  const t18 = text(html("18", lutCtx));
+  const s18 = parts("18", lutCtx)[0].sheets[0];
+  const jk = s18.rows.slice(22, 25).map((r) => r[9]?.v);
+  check(A, "18: the GST columns headed UNDER LUT NO : / the number / DT the date",
+    JSON.stringify(jk) === JSON.stringify(["UNDER LUT NO :", "AD270326012345X", "DT 01.04.2026"]) && /UNDER LUT NO :/.test(t18) && /DT 01\.04\.2026/.test(t18), JSON.stringify(jk));
+  const goods18 = s18.rows.filter((r) => typeof r[9]?.v === "number" && r[9].v > 0);
+  check(A, "18: every line at its rate, nothing charged", /18%/.test(t18) && /Total FOB Mumbai Value : \$[\d.,]+ ₹ [\d.,]+ ₹ 0\.00/.test(t18)
+    && goods18.length > 0 && goods18.every((r) => r[10]?.v === 0 && !r[10]?.f), `${goods18.length} lines`);
+  check(A, "18 / 31: supplied without payment of integrated tax",
+    /WITHOUT PAYMENT OF INTEGRATED TAX/.test(t18) && /WITHOUT PAYMENT OF INTEGRATED TAX/.test(text(html("31", lutCtx)))
+    && /WITH PAYMENT OF INTEGRATED TAX/.test(text(html("18"))) && !/UNDER LUT/.test(text(html("18"))));
+  check(A, "25 / 29: no IGST charged", /IGST ₹/.test(text(html("25", lutCtx))) && /TOTAL 2,23,732\.26 0\.00 2,23,732\.26/.test(text(html("25", lutCtx)))
+    && /IGST Amt CESS Amt CESS Non\.Advol Amt Other Amt Total Inv\.Amt [\d,.]+ 0\.00 0\.00 0\.00/.test(text(html("29", lutCtx))));
+  // 8B, 8C, 30A · the GST letters, one per factory.
+  const t8b = text(html("8B", lutCtx));
+  check(A, "8B: addressed to the GST office, under 41/2017 (Daman) and 40/2017 (Maharashtra)",
+    /The Asst Commissioner of UTGST & CGST Udyog Bhavan/.test(t8b) && /41\/2017-Integrated Tax \(Rate\)/.test(t8b) && /40\/2017-Central Tax \(Rate\)/.test(t8b));
+  check(A, "8B: cites the purchase order and the RCMC", /PO No PO-A-Oswin Dt\. 22\.05\.2026/.test(t8b) && /RCMC No WR\/331\/2021-2022 Dt 26\.02\.2025/.test(t8b));
+  const t8c = text(html("8C", lutCtx));
+  check(A, "8C: the letter number, the LUT and the order", /JG\/2026\/1063/.test(t8c) && /LUT - ARN No : AD270326012345X Dt 01\.04\.2026/.test(t8c)
+    && /Purchase Order No PO-A-OSWIN/.test(t8c));
+  const t30a = text(html("30A", lutCtx));
+  check(A, "30A: shipping bill, BL and the factory's invoice value with its GST",
+    /Shipping Bill No 8390273 Dt\. 04\.06\.2026/.test(t30a) && /BL No 110024001582 Dt\. 09\.06\.2026/.test(t30a)
+    && /For Rs\. 1,12,903/.test(t30a) && /our Letter No JG\/2026\/1063 Dt\. 22\.05\.2026/.test(t30a));
+  ["8B", "8C", "30A"].forEach((no) => check(A, `${no}: a letter per supplier`, parts(no, lutCtx).length === 2));
+  // 40A · the bank's request letter, beside the BRC letter (40).
+  const t40a = text(html("40A", lutCtx));
+  check(A, "40A: invoice, dollars, buyer, shipping bill, port code and shipment date",
+    /Invoice No: DEMO\/2 Dated 01-JUN-2026/.test(t40a) && /USD 2352\.60/.test(t40a) && /MESSRS CORECOMP PTY LTD/.test(t40a)
+    && /8390273 04-JUN-2026 INNSA1 0510001 09-JUN-2026/.test(t40a));
+  check(A, "40 and 40A are both in Post Shipment Reports", ["40", "40A"].every((n) => docs.DOC_GROUPS.find((g) => g.k === "POST").docs.includes(n)));
+  check(A, "the LUT papers are offered by sea and by air", ["8A", "8B", "8C", "30A", "40A"].every((n) => M.docInMode(n, "air") && M.docInMode(n, "water")));
+});
+
 /* ---- write the papers out ---------------------------------------------------- */
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -829,8 +896,10 @@ const NOS = Object.keys(docs.DOC_META).filter((no) => M.docInMode(no, "water"));
 const orderCtx = poCtx({ po: "PO-B", items: D.items, buyers: D.buyers, suppliers: D.suppliers, poLines: D.poLines, transports: D.transports });
 // The air papers, laid out from the air demo (V-7.5.0).
 const AIR_NOS = ["10", "11", "14", "16A", "17", "18", "19", "21", "22", "26A", "30", "31", "33"];
+// The papers that change under LUT, laid out from the LUT demo (V-7.14.0).
+const LUT_NOS = ["8", "8A", "18"];
 const written = [];
-for (const [no, c, tag] of [...NOS.map((n) => [n, docs.isPoDoc(n) ? orderCtx : ctx, ""]), ...AIR_NOS.map((n) => [n, airCtx, "air-"])]) {
+for (const [no, c, tag] of [...NOS.map((n) => [n, docs.isPoDoc(n) ? orderCtx : ctx, ""]), ...AIR_NOS.map((n) => [n, airCtx, "air-"]), ...LUT_NOS.map((n) => [n, lutCtx, "lut-"])]) {
   const key = `${tag}${no}`;
   // ONLY=10,air-18 lays out just those papers, for a quick look while working on them.
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(key)) continue;

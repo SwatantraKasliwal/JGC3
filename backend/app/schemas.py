@@ -356,8 +356,10 @@ class SupplierBase(BaseModel):
     # buying commission in percent of the purchase value (None = none).
     cartons: Optional[bool] = True
     commission_pct: Optional[float] = None
+    # V-7.14.0: the GST office the LUT's GST declaration is addressed to.
+    gst_office: str = ""
 
-    @field_validator("your_reference", mode="before")
+    @field_validator("your_reference", "gst_office", mode="before")
     @classmethod
     def _ref_none_is_blank(cls, v):
         return v or ""
@@ -396,6 +398,7 @@ class SupplierUpdate(BaseModel):
     your_reference: Optional[str] = None
     cartons: Optional[bool] = None
     commission_pct: Optional[float] = None
+    gst_office: Optional[str] = None
 
     @field_validator("gst_pct", mode="before")
     @classmethod

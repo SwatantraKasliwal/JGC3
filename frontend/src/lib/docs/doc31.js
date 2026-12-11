@@ -1,4 +1,4 @@
-import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, fitsOnePage, gstinLine, marksLines, CI_BUYER_BANDS, CI_P1_BODY_BUYER, CI_P1_TOP, CI_P2_TOP, CI_PLAIN, CI_USD, CI_USDT, L, USD, addrLines, amountWords, buyerGoods, ciMarks, ciP2Body, ddmm, esc, fitSheet, formGrid, formLogo, invoiceBands, invoiceLayout, num, numOrText, packagesText, poHeaderList, sum, wrapTo } from "./common.js";
+import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, supplyLine, fitsOnePage, gstinLine, marksLines, CI_BUYER_BANDS, CI_P1_BODY_BUYER, CI_P1_TOP, CI_P2_TOP, CI_PLAIN, CI_USD, CI_USDT, L, USD, addrLines, amountWords, buyerGoods, ciMarks, ciP2Body, ddmm, esc, fitSheet, formGrid, formLogo, invoiceBands, invoiceLayout, num, numOrText, packagesText, poHeaderList, sum, wrapTo } from "./common.js";
 import { LOGO_SRC, imgTag } from "../logo.js";
 import { colLetter } from "../xlsx.js";
 
@@ -226,10 +226,10 @@ export function commercialInvoiceSheets(ctx) {
     row([P7("We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.", "l"), R4("", "r")], 12.75);
     // The air form signs a line under the declaration rather than beside it.
     if (air) {
-      row([L7("SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX", "l"), R4("", "r")], 12.75);
+      row([L7(supplyLine(ctx), "l"), R4("", "r")], 12.75);
       row([L7("", "lb"), R4(" PROPRIETOR", "rb", CI_PLAIN)], 12.75);
     } else {
-      row([L7("SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX", "lb"), R4(" PROPRIETOR", "rb", CI_PLAIN)], 12.75);
+      row([L7(supplyLine(ctx), "lb"), R4(" PROPRIETOR", "rb", CI_PLAIN)], 12.75);
     }
   }
 
@@ -457,9 +457,9 @@ export function commercialInvoiceHtml(ctx) {
     <tr>${td(esc(E.pan ? `PAN No: ${E.pan}` : ""), "k lf", 7)}${td("", "rt0", 4)}</tr>
     <tr>${td("Declaration:-", "lf", 7)}${td("", "rt0", 4)}</tr>
     <tr>${td("We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.", "lf", 7)}${td("", "rt0", 4)}</tr>
-    ${air ? `<tr>${td("SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX", "k lf", 7)}${td("", "rt0", 4)}</tr>
+    ${air ? `<tr>${td(supplyLine(ctx), "k lf", 7)}${td("", "rt0", 4)}</tr>
     <tr>${td("", "lf bb", 7)}${td(" PROPRIETOR", "k rt0 bb r", 4)}</tr>`
-    : `<tr>${td("SUPPLY MEANT FOR EXPORT WITH PAYMENT OF INTEGRATED TAX", "k lf bb", 7)}${td(" PROPRIETOR", "k rt0 bb r", 4)}</tr>`}`;
+    : `<tr>${td(supplyLine(ctx), "k lf bb", 7)}${td(" PROPRIETOR", "k rt0 bb r", 4)}</tr>`}`;
 
   const cfUsd = p1.reduce((n, l) => n + (l.kind === "item" ? l.r.fobTotal : 0), 0);
   const fobAll = sum(rows, "fobTotal");

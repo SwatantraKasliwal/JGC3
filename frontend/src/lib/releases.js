@@ -7,6 +7,20 @@
 
 export const RELEASES = [
   {
+    version: "7.14.0",
+    date: "2026-12-11",
+    notes: [
+      "Export under LUT: Shipment details (and step 3 of the 3-step shipment) has a new choice, Export under LUT — Yes / No. Shipments already made stay No and print as before; set Yes on a shipment exported under the LUT in Setup → Statutory details.",
+      "Under LUT, Suppliers' Reports → Purchase charges the concessional GST: IGST @ 0.10% from a supplier outside Maharashtra (Oswin, VP), CGST 0.05% + SGST 0.05% from one inside it (Hansa, Kiran) — in the preview, PDF, Word and Excel. The inward e-way bills take the same rate.",
+      "Under LUT, Pre-Shipment → Custom invoice keeps 18% under GST Rate on every line with 0 under GST Amount, heads those two columns “UNDER LUT NO : … DT …” from Setup → Statutory details, and declares “SUPPLY MEANT FOR EXPORT WITHOUT PAYMENT OF INTEGRATED TAX”. The e-invoice and the export e-way bills charge no IGST, and the commercial invoice declares the same.",
+      "Suppliers' Reports → Purchase order (new): the supplier's purchase order raised off the invoice's Purchase sheet — set as PO Reports → Suppliers' PO, without the annexure. Its number is the buyer's PO that cleared the most of that supplier's boxes on the invoice, with the supplier's code (e.g. 2036486-OS), and it is dated 10 days before the invoice. One per supplier.",
+      "Suppliers' Reports → GST declaration (new, from the CA's file): the intimation of merchant export to the supplier's GST office under Notification 41/2017 (40/2017 for a supplier in Maharashtra), citing the purchase order above, the GSTIN and the RCMC. Signed and stamped; one per supplier.",
+      "Suppliers' Reports → GST documents (new, from the CA's file): the covering letter to the supplier enclosing the declaration, the GST certificate, the RCMC, the LUT and the purchase order. Post Shipment → GST documents (second lot): the proof-of-export letter enclosing the shipping bill, the BL (AWB by air) and their own invoice. The letter numbers and dates are typed in step 3 of the 3-step shipment.",
+      "Setup → Suppliers: a new field, GST office — the supplier's GST jurisdictional office, a line to a line. The GST declaration is addressed to it.",
+      "Post Shipment → Export request letter (new, from the CA's file): the bank's request letter for export of goods (collection / discounting & regularisation) — invoice, dollars, buyer, shipping bill, port code and shipment date filled from the invoice. Bill regularisation (BRC submission) stays as it was.",
+    ],
+  },
+  {
     version: "7.13.1",
     date: "2026-12-10",
     notes: [
