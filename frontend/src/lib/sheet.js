@@ -253,7 +253,8 @@ export function gridToHtml(columns, rows, opts = {}) {
       return o ? valueOf(o, r, i, depth + 1) : r[k];
     });
   };
-  const places = (t) => (t === "int" ? 0 : t === "num1" ? 1 : t === "num3" ? 3 : t === "usd4" ? 4 : 2);
+  const places = (t) => (t === "int" ? 0 : t === "num1" ? 1 : t === "num3" ? 3 : t === "usd4" || t === "inr4" ? 4 : 2);
+  const sign = (t) => (t === "inr" || t === "inr4" ? "₹" : t === "usd" || t === "usd4" ? "$" : "");
   const fmt = (c, r, i) => {
     if (c.text) return esc(c.text(r, i));
     if (c.v || (c.fml && !c.f)) {
@@ -264,7 +265,7 @@ export function gridToHtml(columns, rows, opts = {}) {
       if (!Number.isFinite(n)) return "";
       const d = places(c.t);
       const s = n.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
-      return c.t === "inr" ? `₹${s}` : (c.t === "usd" || c.t === "usd4") ? `$${s}` : s;
+      return `${sign(c.t)}${s}`;
     }
     const raw = c.f ? c.f(r, i) : r[c.key];
     return esc(raw == null ? "" : raw);
@@ -281,7 +282,7 @@ export function gridToHtml(columns, rows, opts = {}) {
       const t = rows.reduce((s, r, ri) => s + (Number(valueOf(c, r, ri)) || 0), 0);
       const d = places(c.t);
       const s = t.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
-      return `<td class="r">${c.t === "inr" ? "₹" : (c.t === "usd" || c.t === "usd4") ? "$" : ""}${s}</td>`;
+      return `<td class="r">${sign(c.t)}${s}</td>`;
     }).join("")}</tr>`
     : "";
 

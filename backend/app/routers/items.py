@@ -134,11 +134,13 @@ def create_item(body: schemas.ItemCreate, db: Session = Depends(get_db)):
             _supplier_text(db, data.get("supplier_id")), data.get("group"), data.get("code") or data.get("gd"),
             data.get("sticker_rule"))
     # A Kiran, VP or Hansa item fills a container at 500 boxes unless told
-    # otherwise (V-7.12.0); Oswin's is left blank until its figure is known.
-    if data.get("boxes_per_container") is None and data.get("supplier_id"):
-        sup = db.get(models.Supplier, data["supplier_id"])
-        if sup is not None:
-            data["boxes_per_container"] = calc.standard_boxes(sup.code) or calc.standard_boxes(sup.name)
+    # otherwise (V-7.12.0); an Oswin item at its own figure off their sheet,
+    # found by its GD code (V-7.15.0). Blank and 0 both mean "not told".
+    if not data.get("boxes_per_container") and data.get("supplier_id"):
+        sup_text = _supplier_text(db, data["supplier_id"])
+        if sup_text:
+            data["boxes_per_container"] = (calc.default_boxes(sup_text, data.get("gd"), data.get("code"))
+                                           or data.get("boxes_per_container"))
     obj = models.Item(**data)
     db.add(obj)
     # Its Group and packaging join their lists if they are new (V-7.10.2).

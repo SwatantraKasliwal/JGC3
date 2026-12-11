@@ -1,0 +1,978 @@
+{
+ "source": "Docs/Oswin Boxes per Container.xlsx — sheet 'Box per Container', column D (BOXES / CONTAINER; BUNDLES / CONTAINER for the hydro tubes), as the sheet shows it (no places)",
+ "items": [
+  {
+   "row": 3,
+   "code": "PP1509",
+   "gd": "PP1509",
+   "oswin": "PJ2T15-225",
+   "boxes": 600
+  },
+  {
+   "row": 4,
+   "code": "PP1515",
+   "gd": "PP1515",
+   "oswin": "PJ2T15-375",
+   "boxes": 600
+  },
+  {
+   "row": 5,
+   "code": "PP1518",
+   "gd": "PP1518",
+   "oswin": "PJ2T15-457",
+   "boxes": 588
+  },
+  {
+   "row": 6,
+   "code": "90441400",
+   "gd": "PP1518PH",
+   "oswin": "PJ2T15-457",
+   "boxes": 588
+  },
+  {
+   "row": 7,
+   "code": "PP1524",
+   "gd": "PP1524",
+   "oswin": "PJ2T15-610",
+   "boxes": 790
+  },
+  {
+   "row": 8,
+   "code": "90441600",
+   "gd": "PP1524PH",
+   "oswin": "PJ2T15-610",
+   "boxes": 790
+  },
+  {
+   "row": 9,
+   "code": "PE1530",
+   "gd": "PE1530",
+   "oswin": "PJ2T15-760",
+   "boxes": 712
+  },
+  {
+   "row": 10,
+   "code": "PE1536",
+   "gd": "PE1536",
+   "oswin": "PJ2T15-915",
+   "boxes": 588
+  },
+  {
+   "row": 11,
+   "code": "90441800",
+   "gd": "PE1536PH",
+   "oswin": "PJ2T15-915",
+   "boxes": 588
+  },
+  {
+   "row": 12,
+   "code": "PE1548",
+   "gd": "PE1548",
+   "oswin": "PJ2T15-1220",
+   "boxes": 790
+  },
+  {
+   "row": 13,
+   "code": "PE1560",
+   "gd": "PE1560",
+   "oswin": "PJ2T15-1524",
+   "boxes": 632
+  },
+  {
+   "row": 14,
+   "code": "PE1572",
+   "gd": "PE1572",
+   "oswin": "PJ2T15-1800",
+   "boxes": 536
+  },
+  {
+   "row": 15,
+   "code": "PE1583",
+   "gd": "PE1583",
+   "oswin": "PJ2T15-2100",
+   "boxes": 460
+  },
+  {
+   "row": 17,
+   "code": "PP2004",
+   "gd": "PP2004",
+   "oswin": "PJ2T20-100",
+   "boxes": 500
+  },
+  {
+   "row": 18,
+   "code": "90442100",
+   "gd": "PP2004PH",
+   "oswin": "PJ2T20-100",
+   "boxes": 500
+  },
+  {
+   "row": 19,
+   "code": "90447000",
+   "gd": "PP2010PH",
+   "oswin": "PJ2T20-240",
+   "boxes": 450
+  },
+  {
+   "row": 20,
+   "code": "PE2018",
+   "gd": "PE2018",
+   "oswin": "PJ2T20-457",
+   "boxes": 757
+  },
+  {
+   "row": 21,
+   "code": "90442400",
+   "gd": "PE2018PH",
+   "oswin": "PJ2T20-457",
+   "boxes": 757
+  },
+  {
+   "row": 22,
+   "code": "PE2024",
+   "gd": "PE2024",
+   "oswin": "PJ2T20-610",
+   "boxes": 522
+  },
+  {
+   "row": 23,
+   "code": "90442600",
+   "gd": "PE2024PH",
+   "oswin": "PJ2T20-610",
+   "boxes": 522
+  },
+  {
+   "row": 24,
+   "code": "PE2030",
+   "gd": "PE2030",
+   "oswin": "PJ2T20-760",
+   "boxes": 433
+  },
+  {
+   "row": 25,
+   "code": "90442700",
+   "gd": "PE2030PH",
+   "oswin": "PJ2T20-760",
+   "boxes": 433
+  },
+  {
+   "row": 26,
+   "code": "PE2036",
+   "gd": "PE2036",
+   "oswin": "PJ2T20-915",
+   "boxes": 757
+  },
+  {
+   "row": 27,
+   "code": "90442800",
+   "gd": "PE2036PH",
+   "oswin": "PJ2T20-915",
+   "boxes": 757
+  },
+  {
+   "row": 28,
+   "code": "PE2048",
+   "gd": "PE2048",
+   "oswin": "PJ2T20-1220",
+   "boxes": 522
+  },
+  {
+   "row": 29,
+   "code": "PE2060",
+   "gd": "PE2060",
+   "oswin": "PJ2T20-1524",
+   "boxes": 413
+  },
+  {
+   "row": 30,
+   "code": "PE2072",
+   "gd": "PE2072",
+   "oswin": "PJ2T20-1800",
+   "boxes": 351
+  },
+  {
+   "row": 31,
+   "code": "PE2083",
+   "gd": "PE2083",
+   "oswin": "PJ2T20-2100",
+   "boxes": 301
+  },
+  {
+   "row": 32,
+   "code": "PE2096",
+   "gd": "PE2096",
+   "oswin": "PJ2T20-2400",
+   "boxes": 301
+  },
+  {
+   "row": 34,
+   "code": "PP2508",
+   "gd": "PP2508",
+   "oswin": "PJ2T25-200",
+   "boxes": 500
+  },
+  {
+   "row": 35,
+   "code": "90448000",
+   "gd": "PP2511PH",
+   "oswin": "PJ2T25-270",
+   "boxes": 250
+  },
+  {
+   "row": 36,
+   "code": "PE2515",
+   "gd": "PE2515",
+   "oswin": "PJ2T25-375",
+   "boxes": 583
+  },
+  {
+   "row": 37,
+   "code": "PE2518",
+   "gd": "PE2518",
+   "oswin": "PJ2T25-457",
+   "boxes": 479
+  },
+  {
+   "row": 38,
+   "code": "90443400",
+   "gd": "PE2518PH",
+   "oswin": "PJ2T25-457",
+   "boxes": 479
+  },
+  {
+   "row": 39,
+   "code": "PE2524",
+   "gd": "PE2524",
+   "oswin": "PJ2T25-610",
+   "boxes": 725
+  },
+  {
+   "row": 40,
+   "code": "90443600",
+   "gd": "PE2524PH",
+   "oswin": "PJ2T25-610",
+   "boxes": 725
+  },
+  {
+   "row": 41,
+   "code": "PE2530",
+   "gd": "PE2530",
+   "oswin": "PJ2T25-760",
+   "boxes": 583
+  },
+  {
+   "row": 42,
+   "code": "90443700",
+   "gd": "PE2530PH",
+   "oswin": "PJ2T25-760",
+   "boxes": 583
+  },
+  {
+   "row": 43,
+   "code": "PE2536",
+   "gd": "PE2536",
+   "oswin": "PJ2T25-915",
+   "boxes": 479
+  },
+  {
+   "row": 44,
+   "code": "90443800",
+   "gd": "PE2536PH",
+   "oswin": "PJ2T25-915",
+   "boxes": 479
+  },
+  {
+   "row": 45,
+   "code": "PE2548",
+   "gd": "PE2548",
+   "oswin": "PJ2T25-1220",
+   "boxes": 362
+  },
+  {
+   "row": 46,
+   "code": "90444000",
+   "gd": "PE2548PH",
+   "oswin": "PJ2T25-1220",
+   "boxes": 362
+  },
+  {
+   "row": 47,
+   "code": "PE2560",
+   "gd": "PE2560",
+   "oswin": "PJ2T25-1500",
+   "boxes": 267
+  },
+  {
+   "row": 48,
+   "code": "PE2565",
+   "gd": "PE2565",
+   "oswin": "PJ2T25-1650",
+   "boxes": 267
+  },
+  {
+   "row": 49,
+   "code": "PE2572",
+   "gd": "PE2572",
+   "oswin": "PJ2T25-1800",
+   "boxes": 246
+  },
+  {
+   "row": 50,
+   "code": "90443900",
+   "gd": "PE2572PH",
+   "oswin": "PJ2T25-1800",
+   "boxes": 246
+  },
+  {
+   "row": 51,
+   "code": "90443000",
+   "gd": "PE2583PH",
+   "oswin": "PJ2T25-2100",
+   "boxes": 210
+  },
+  {
+   "row": 53,
+   "code": "PE3204",
+   "gd": "PE3204",
+   "oswin": "PJ2T32-100",
+   "boxes": 330
+  },
+  {
+   "row": 54,
+   "code": "PE3206",
+   "gd": "PE3206",
+   "oswin": "PJ2T32-150",
+   "boxes": 330
+  },
+  {
+   "row": 55,
+   "code": "90446200",
+   "gd": "PE3206PH",
+   "oswin": "PJ2T32-150",
+   "boxes": 330
+  },
+  {
+   "row": 56,
+   "code": "PE3208",
+   "gd": "PE3208",
+   "oswin": "PJ2T32-200",
+   "boxes": 330
+  },
+  {
+   "row": 57,
+   "code": "PE3212",
+   "gd": "PE3212",
+   "oswin": "PJ2T32-300",
+   "boxes": 330
+  },
+  {
+   "row": 58,
+   "code": "90446300",
+   "gd": "PE3212PH",
+   "oswin": "PJ2T32-300",
+   "boxes": 330
+  },
+  {
+   "row": 59,
+   "code": "PE3218",
+   "gd": "PE3218",
+   "oswin": "PJ2T32-450",
+   "boxes": 330
+  },
+  {
+   "row": 60,
+   "code": "90446400",
+   "gd": "PE3218PH",
+   "oswin": "PJ2T32-450",
+   "boxes": 330
+  },
+  {
+   "row": 61,
+   "code": "PE3224",
+   "gd": "PE3224",
+   "oswin": "PJ2T32-600",
+   "boxes": 252
+  },
+  {
+   "row": 62,
+   "code": "90446600",
+   "gd": "PE3224PH",
+   "oswin": "PJ2T32-600",
+   "boxes": 252
+  },
+  {
+   "row": 63,
+   "code": "PE3230",
+   "gd": "PE3230",
+   "oswin": "PJ2T32-750",
+   "boxes": 330
+  },
+  {
+   "row": 64,
+   "code": "PE3236",
+   "gd": "PE3236",
+   "oswin": "PJ2T32-900",
+   "boxes": 330
+  },
+  {
+   "row": 65,
+   "code": "90446700",
+   "gd": "PE3236PH",
+   "oswin": "PJ2T32-900",
+   "boxes": 330
+  },
+  {
+   "row": 66,
+   "code": "PE3248",
+   "gd": "PE3248",
+   "oswin": "PJ2T32-1200",
+   "boxes": 252
+  },
+  {
+   "row": 67,
+   "code": "90446800",
+   "gd": "PE3272PH",
+   "oswin": "PJ2T32-1800",
+   "boxes": 252
+  },
+  {
+   "row": 68,
+   "code": "90446910",
+   "gd": "PE3295PH",
+   "oswin": "PJ2T32-2400",
+   "boxes": 234
+  },
+  {
+   "row": 70,
+   "code": "PE4004",
+   "gd": "PE4004",
+   "oswin": "PJ2T40-100",
+   "boxes": 237
+  },
+  {
+   "row": 71,
+   "code": "PE4006",
+   "gd": "PE4006",
+   "oswin": "PJ2T40-150",
+   "boxes": 237
+  },
+  {
+   "row": 72,
+   "code": "90447200",
+   "gd": "PE4006PH",
+   "oswin": "PJ2T40-150",
+   "boxes": 237
+  },
+  {
+   "row": 73,
+   "code": "PE4008",
+   "gd": "PE4008",
+   "oswin": "PJ2T40-200",
+   "boxes": 237
+  },
+  {
+   "row": 74,
+   "code": "PE4012",
+   "gd": "PE4012",
+   "oswin": "PJ2T40-300",
+   "boxes": 237
+  },
+  {
+   "row": 75,
+   "code": "90447300",
+   "gd": "PE4012PH",
+   "oswin": "PJ2T40-300",
+   "boxes": 237
+  },
+  {
+   "row": 76,
+   "code": "PE4018",
+   "gd": "PE4018",
+   "oswin": "PJ2T40-450",
+   "boxes": 237
+  },
+  {
+   "row": 77,
+   "code": "90447400",
+   "gd": "PE4018PH",
+   "oswin": "PJ2T40-450",
+   "boxes": 237
+  },
+  {
+   "row": 78,
+   "code": "PE4024",
+   "gd": "PE4024",
+   "oswin": "PJ2T40-600",
+   "boxes": 352
+  },
+  {
+   "row": 79,
+   "code": "90447600",
+   "gd": "PE4024PH",
+   "oswin": "PJ2T40-600",
+   "boxes": 352
+  },
+  {
+   "row": 80,
+   "code": "PE4030",
+   "gd": "PE4030",
+   "oswin": "PJ2T40-750",
+   "boxes": 237
+  },
+  {
+   "row": 81,
+   "code": "PE4036",
+   "gd": "PE4036",
+   "oswin": "PJ2T40-900",
+   "boxes": 237
+  },
+  {
+   "row": 82,
+   "code": "90447700",
+   "gd": "PE4036PH",
+   "oswin": "PJ2T40-900",
+   "boxes": 237
+  },
+  {
+   "row": 83,
+   "code": "PE4048",
+   "gd": "PE4048",
+   "oswin": "PJ2T40-1200",
+   "boxes": 362
+  },
+  {
+   "row": 84,
+   "code": "90447800",
+   "gd": "PE4072PH",
+   "oswin": "PJ2T40-1800",
+   "boxes": 237
+  },
+  {
+   "row": 85,
+   "code": "PE4079",
+   "gd": "PE4079",
+   "oswin": "PJ2T40-2000",
+   "boxes": 212
+  },
+  {
+   "row": 86,
+   "code": "90447910",
+   "gd": "PE4095PH",
+   "oswin": "PJ2T40-2400",
+   "boxes": 237
+  },
+  {
+   "row": 88,
+   "code": "PE5004",
+   "gd": "PE5004",
+   "oswin": "PJ2T50-100",
+   "boxes": 308
+  },
+  {
+   "row": 89,
+   "code": "PE5006",
+   "gd": "PE5006",
+   "oswin": "PJ2T50-150",
+   "boxes": 308
+  },
+  {
+   "row": 90,
+   "code": "90448200",
+   "gd": "PE5006PH",
+   "oswin": "PJ2T50-150",
+   "boxes": 308
+  },
+  {
+   "row": 91,
+   "code": "PE5008",
+   "gd": "PE5008",
+   "oswin": "PJ2T50-200",
+   "boxes": 234
+  },
+  {
+   "row": 92,
+   "code": "PE5012",
+   "gd": "PE5012",
+   "oswin": "PJ2T50-300",
+   "boxes": 308
+  },
+  {
+   "row": 93,
+   "code": "90448300",
+   "gd": "PE5012PH",
+   "oswin": "PJ2T50-300",
+   "boxes": 308
+  },
+  {
+   "row": 94,
+   "code": "PE5018",
+   "gd": "PE5018",
+   "oswin": "PJ2T50-450",
+   "boxes": 308
+  },
+  {
+   "row": 95,
+   "code": "90448400",
+   "gd": "PE5018PH",
+   "oswin": "PJ2T50-450",
+   "boxes": 308
+  },
+  {
+   "row": 96,
+   "code": "PE5024",
+   "gd": "PE5024",
+   "oswin": "PJ2T50-600",
+   "boxes": 234
+  },
+  {
+   "row": 97,
+   "code": "90448600",
+   "gd": "PE5024PH",
+   "oswin": "PJ2T50-600",
+   "boxes": 234
+  },
+  {
+   "row": 98,
+   "code": "90448605",
+   "gd": "PE5028PH",
+   "oswin": "PJ2T50-700",
+   "boxes": 234
+  },
+  {
+   "row": 99,
+   "code": "PE5030",
+   "gd": "PE5030",
+   "oswin": "PJ2T50-750",
+   "boxes": 310
+  },
+  {
+   "row": 100,
+   "code": "PE5036",
+   "gd": "PE5036",
+   "oswin": "PJ2T50-900",
+   "boxes": 308
+  },
+  {
+   "row": 101,
+   "code": "90448700",
+   "gd": "PE5036PH",
+   "oswin": "PJ2T50-900",
+   "boxes": 308
+  },
+  {
+   "row": 102,
+   "code": "PE5048",
+   "gd": "PE5048",
+   "oswin": "PJ2T50-1200",
+   "boxes": 234
+  },
+  {
+   "row": 103,
+   "code": "90448800",
+   "gd": "PE5048PH",
+   "oswin": "PJ2T50-1200",
+   "boxes": 234
+  },
+  {
+   "row": 104,
+   "code": "90448820",
+   "gd": "PE5072PH",
+   "oswin": "PJ2T50-1800",
+   "boxes": 234
+  },
+  {
+   "row": 105,
+   "code": "90448840",
+   "gd": "PE5076PH",
+   "oswin": "PJ2T50-1900",
+   "boxes": 234
+  },
+  {
+   "row": 106,
+   "code": "90448900",
+   "gd": "PE5095PH",
+   "oswin": "PJ2T50-2400",
+   "boxes": 234
+  },
+  {
+   "row": 108,
+   "code": "PMF2006",
+   "gd": "PMF2006",
+   "oswin": "PJMF20-150",
+   "boxes": 522
+  },
+  {
+   "row": 109,
+   "code": "90444200",
+   "gd": "PMF2006PH",
+   "oswin": "PJMF20-150",
+   "boxes": 522
+  },
+  {
+   "row": 110,
+   "code": "PMF2008",
+   "gd": "PMF2008",
+   "oswin": "PJMF20-200",
+   "boxes": 522
+  },
+  {
+   "row": 111,
+   "code": "PMF2012",
+   "gd": "PMF2012",
+   "oswin": "PJMF20-300",
+   "boxes": 522
+  },
+  {
+   "row": 112,
+   "code": "90444300",
+   "gd": "PMF2012PH",
+   "oswin": "PJMF20-300",
+   "boxes": 522
+  },
+  {
+   "row": 113,
+   "code": "PMF2018",
+   "gd": "PMF2018",
+   "oswin": "PJMF20-450",
+   "boxes": 367
+  },
+  {
+   "row": 114,
+   "code": "90444400",
+   "gd": "PMF2018PH",
+   "oswin": "PJMF20-450",
+   "boxes": 367
+  },
+  {
+   "row": 115,
+   "code": "PMF2024",
+   "gd": "PMF2024",
+   "oswin": "PJMF20-600",
+   "boxes": 522
+  },
+  {
+   "row": 116,
+   "code": "90444600",
+   "gd": "PMF2024PH",
+   "oswin": "PJMF20-600",
+   "boxes": 522
+  },
+  {
+   "row": 117,
+   "code": "PMF2030",
+   "gd": "PMF2030",
+   "oswin": "PJMF20-750",
+   "boxes": 418
+  },
+  {
+   "row": 118,
+   "code": "90444700",
+   "gd": "PMF2030PH",
+   "oswin": "PJMF20-750",
+   "boxes": 418
+  },
+  {
+   "row": 119,
+   "code": "PMF2036",
+   "gd": "PMF2036",
+   "oswin": "PJMF20-900",
+   "boxes": 367
+  },
+  {
+   "row": 120,
+   "code": "90444800",
+   "gd": "PMF2036PH",
+   "oswin": "PJMF20-900",
+   "boxes": 367
+  },
+  {
+   "row": 121,
+   "code": "PMF2048",
+   "gd": "PMF2048",
+   "oswin": "PJMF20-1200",
+   "boxes": 276
+  },
+  {
+   "row": 122,
+   "code": "PMF2060",
+   "gd": "PMF2060",
+   "oswin": "PJMF20-1500",
+   "boxes": 413
+  },
+  {
+   "row": 123,
+   "code": "PMF2072",
+   "gd": "PMF2072",
+   "oswin": "PJMF20-1800",
+   "boxes": 351
+  },
+  {
+   "row": 124,
+   "code": "PMF2506",
+   "gd": "PMF2506",
+   "oswin": "PJMF25-150",
+   "boxes": 725
+  },
+  {
+   "row": 125,
+   "code": "90445200",
+   "gd": "PMF2506PH",
+   "oswin": "PJMF25-150",
+   "boxes": 725
+  },
+  {
+   "row": 126,
+   "code": "PMF2512",
+   "gd": "PMF2512",
+   "oswin": "PJMF25-300",
+   "boxes": 725
+  },
+  {
+   "row": 127,
+   "code": "90445300",
+   "gd": "PMF2512PH",
+   "oswin": "PJMF25-300",
+   "boxes": 725
+  },
+  {
+   "row": 128,
+   "code": "PMF2518",
+   "gd": "PMF2518",
+   "oswin": "PJMF25-450",
+   "boxes": 479
+  },
+  {
+   "row": 129,
+   "code": "90445400",
+   "gd": "PMF2518PH",
+   "oswin": "PJMF25-450",
+   "boxes": 479
+  },
+  {
+   "row": 130,
+   "code": "PMF2524",
+   "gd": "PMF2524",
+   "oswin": "PJMF25-600",
+   "boxes": 725
+  },
+  {
+   "row": 131,
+   "code": "90445600",
+   "gd": "PMF2524PH",
+   "oswin": "PJMF25-600",
+   "boxes": 725
+  },
+  {
+   "row": 132,
+   "code": "PMF2530",
+   "gd": "PMF2530",
+   "oswin": "PJMF25-750",
+   "boxes": 433
+  },
+  {
+   "row": 133,
+   "code": "90445700",
+   "gd": "PMF2530PH",
+   "oswin": "PJMF25-750",
+   "boxes": 433
+  },
+  {
+   "row": 134,
+   "code": "PMF2536",
+   "gd": "PMF2536",
+   "oswin": "PJMF25-900",
+   "boxes": 487
+  },
+  {
+   "row": 135,
+   "code": "90445800",
+   "gd": "PMF2536PH",
+   "oswin": "PJMF25-900",
+   "boxes": 487
+  },
+  {
+   "row": 136,
+   "code": "PMF2548",
+   "gd": "PMF2548",
+   "oswin": "PJMF25-1200",
+   "boxes": 367
+  },
+  {
+   "row": 137,
+   "code": "90445810",
+   "gd": "PMF2548PH",
+   "oswin": "PJMF25-1200",
+   "boxes": 487
+  },
+  {
+   "row": 138,
+   "code": "PMF2560",
+   "gd": "PMF2560",
+   "oswin": "PJMF25-1524",
+   "boxes": 367
+  },
+  {
+   "row": 139,
+   "code": "PMF2572",
+   "gd": "PMF2572",
+   "oswin": "PJMF25-1800",
+   "boxes": 245
+  },
+  {
+   "row": 140,
+   "code": "90445900",
+   "gd": "PMF2572PH",
+   "oswin": "PJMF25-1800",
+   "boxes": 245
+  },
+  {
+   "row": 141,
+   "code": "90446000",
+   "gd": "PMF2595PH",
+   "oswin": "PJMF25-2400",
+   "boxes": 184
+  },
+  {
+   "row": 146,
+   "code": "PFH-1305",
+   "gd": "PFH-1305",
+   "oswin": "PJE PFH 1305",
+   "boxes": 428
+  },
+  {
+   "row": 147,
+   "code": "PFH-1310",
+   "gd": "PFH-1310",
+   "oswin": "PJE PFH 1310",
+   "boxes": 428
+  },
+  {
+   "row": 148,
+   "code": "PFH-1325",
+   "gd": "PFH-1325",
+   "oswin": "PJE PFH 1325",
+   "boxes": 333
+  },
+  {
+   "row": 149,
+   "code": "PFH-1905",
+   "gd": "PFH-1905",
+   "oswin": "PJE PFH 1905",
+   "boxes": 375
+  },
+  {
+   "row": 150,
+   "code": "PFH-1910",
+   "gd": "PFH-1910",
+   "oswin": "PJE PFH 1910",
+   "boxes": 375
+  },
+  {
+   "row": 151,
+   "code": "PFH-1925",
+   "gd": "PFH-1925",
+   "oswin": "PJE PFH 1925",
+   "boxes": 200
+  }
+ ]
+}

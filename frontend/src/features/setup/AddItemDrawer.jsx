@@ -4,7 +4,7 @@ import { Btn, Field, Input, Select, Drawer, Step } from "../../components/ui/ind
 import { useSuppliers, useCreateItem, useItems } from "../../api/hooks.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { EMPTY_ITEM } from "../../lib/constants.js";
-import { itemSections, ITEM_NUM, standardBoxes } from "./itemFields.js";
+import { itemSections, ITEM_NUM, standardBoxes, fieldLabel } from "./itemFields.js";
 import PackagingSelect, { GroupSelect } from "./PackagingSelect.jsx";
 import { num } from "../../lib/format.js";
 import { supplierGroup } from "../../lib/productGroups.js";
@@ -113,7 +113,7 @@ export default function AddItemDrawer({ onClose }) {
             <Step n={sec.n} title={sec.title} hint={sec.hint} />
             <div className="grid-3">
               {sec.fields.map((s) => (
-                <Field key={s.key} label={s.label} hint={s.hint} style={s.span ? { gridColumn: `span ${s.span}` } : undefined}>
+                <Field key={s.key} label={fieldLabel(s, f)} hint={s.hint} style={s.span ? { gridColumn: `span ${s.span}` } : undefined}>
                   {control(s)}
                 </Field>
               ))}

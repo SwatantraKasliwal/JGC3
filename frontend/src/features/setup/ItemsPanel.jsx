@@ -13,7 +13,7 @@ import {
 } from "../../api/hooks.js";
 import { hiddenFieldsOf, dropDanglingFormulas } from "../../lib/columnPrefs.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
-import { num, inr, usd, usdp, todayISO } from "../../lib/format.js";
+import { num, usd, usdp, todayISO } from "../../lib/format.js";
 import { useDebounced } from "../../lib/useDebounced.js";
 import { hidePriceCols } from "../../lib/priceCols.js";
 import { downloadGridExcel, downloadGridPDF, downloadGridWord } from "../../lib/download.js";
@@ -57,7 +57,8 @@ const COLS = (supCode) => ({
   stk: { label: "Stk/box", w: 84, align: "r", strong: true, render: (it) => num(it.stickers_per_box, 1) },
   typeUp: { label: "Labels/sheet", w: 96, align: "r", render: (it) => it.type_up || <span style={{ color: "var(--amber-ink)" }}>not set</span> },
   range: { label: "Range", w: 84, render: (it) => <Pill>{(it.sticker_rule || "").toUpperCase()}</Pill> },
-  unitValue: { label: "Unit ₹", w: 92, align: "r", strong: true, render: (it) => (it.unit_value ? inr(it.unit_value) : <span style={{ color: "var(--amber-ink)" }}>not set</span>) },
+  // A rate, not a sum: to its places, with its basis (V-7.15.0 — inr() rounds to the rupee).
+  unitValue: { label: "Unit ₹", w: 110, align: "r", strong: true, render: (it) => (it.unit_value ? <>₹{Number(it.unit_value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}<span style={{ color: "var(--faint)" }}>{it.value_mode === "100" ? "/100" : "/pc"}</span></> : <span style={{ color: "var(--amber-ink)" }}>not set</span>) },
   unitFob: { label: "FOB $", w: 110, align: "r", strong: true, render: (it) => (it.unit_fob100 ? <>{usdp(it.unit_fob100)}<span style={{ color: "var(--faint)" }}>{it.fob_mode === "100" ? "/100" : "/pc"}</span></> : <span style={{ color: "var(--amber-ink)" }}>not set</span>) },
   fobpc: { label: "FOB/pc $", w: 96, align: "r", render: (it) => usdp(it.fob_mode === "100" ? it.unit_fob100 / 100 : it.unit_fob100) },
   uom: { label: "Ordered in", w: 92, render: (it) => (it.uom === "MTR" ? "Metres" : "Pieces") },
@@ -218,7 +219,8 @@ const EXPORT_BY_KEY = (supCode) => ({
   range: [{ h: "Range", key: "range", f: (r) => String(r.sticker_rule || "").toUpperCase() }],
   unitValue: [
     { h: "Purchase basis", key: "valmode", f: (r) => (r.value_mode === "100" ? "Per 100" : "Per piece") },
-    { h: "Purchase price ₹", key: "unitValue", t: "inr", v: (r) => r.unit_value },
+    // Four places: a purchase price is typed to four (V-7.15.0).
+    { h: "Purchase price ₹", key: "unitValue", t: "inr4", v: (r) => r.unit_value },
   ],
   unitFob: [
     { h: "FOB basis", key: "fobmode", f: (r) => (r.fob_mode === "100" ? "Per 100" : "Per piece") },

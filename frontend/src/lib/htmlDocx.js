@@ -410,6 +410,16 @@ class Reader {
     const gapTo = (top) => {
       if (st.y === null) return 0;
       const gap = Math.max(0, top - st.y) * s;
+      /* A letter's foot (.dlfootwrap) is pushed to the bottom of its page by
+         whatever room the body leaves: that room is the browser's, and Word's
+         deeper lines need some of it. A body that nearly fills the page left
+         too little for the rule above, and the foot ran onto a page of its own
+         (8B, V-7.15.0) — so the gap above a foot always gives back, keeping a
+         hair of it. */
+      if (st.pin) {
+        st.pin = false;
+        return gap - Math.min(44, Math.max(0, gap - 6));
+      }
       return gap > 60 ? gap - Math.min(44, gap * 0.4) : gap;
     };
     const place = (block, top, bottom) => {
@@ -498,7 +508,9 @@ class Reader {
         }
         return;
       }
+      if (node.classList.contains("dlfootwrap") && st.y !== null) st.pin = true;
       const inner = this.content(node, area, st, s);
+      st.pin = false;
       out.push(...inner);
       // The block's own padding and border below its content.
       if (inner.length && st.y !== null) st.y = Math.max(st.y, Math.min(k.bottom, st.y));

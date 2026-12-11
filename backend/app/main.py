@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI):
                 pass
 
 
-app = FastAPI(title=settings.app_name, version="7.14.0", lifespan=lifespan, **_docs)
+app = FastAPI(title=settings.app_name, version="7.15.0", lifespan=lifespan, **_docs)
 
 # Innermost: what a body may hold is settled before any route reads it.
 app.add_middleware(BodyGuard)

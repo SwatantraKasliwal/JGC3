@@ -817,10 +817,12 @@ textarea {
   bottom: auto;
   top: calc(100% + 8px);
 }
-/* The bubble reads as help text wherever it sits — not in a title's weight. */
+/* The bubble reads as help text wherever it sits — not in a title's weight,
+   and wrapped even inside a table heading that keeps to one line. */
 .tip > .tip-body {
   letter-spacing: normal;
   text-transform: none;
+  white-space: normal;
 }
 [data-theme="dark"] .tip > .tip-body {
   background: var(--surface-3);
@@ -5481,7 +5483,19 @@ input[type="number"] {
 .pc-fig { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pc-calc { color: var(--teal-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .pc-warn { display: block; color: var(--amber-ink); font-size: 10.5px; font-weight: 600; margin-top: 2px; }
-.pc-est { display: block; color: var(--faint); font-size: 10px; }
+.pc-est { display: block; color: var(--faint); font-size: 10px; white-space: nowrap; }
+/* The calculated FOB taken as the final one with a click (V-7.15.0). */
+.pc-take {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  border-bottom: 1px dashed currentColor;
+}
+.pc-take:hover, .pc-take:focus-visible { color: var(--teal); }
+/* Labels of a row of boxes on one line, the boxes level (V-7.15.0). */
+.pc-dash, .cs-inputs { align-items: end; }
 @media (max-width: 1100px) {
   .pc-dash { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

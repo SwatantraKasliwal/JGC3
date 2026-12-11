@@ -7,6 +7,20 @@
 
 export const RELEASES = [
   {
+    version: "7.15.0",
+    date: "2026-12-11",
+    notes: [
+      "Other Reports → Price list works a price the way your sheet does, box by box and then by the container: 01 base cost a box (purchase + barcode + carton a box), 02 the container's base (× boxes per container), 03 the container's total (+ transportation, other charges and the commission — Hansa 3 %), 04 the cost a box (÷ boxes), 05 the exact cost a piece (÷ pieces a box), 06 the selling price (+ margin %), 07 the calculated FOB (÷ the quoted rate), 08 the final FOB, 09 the sale difference (final FOB − the FOB in force, in $ with the % under it) and 10 the actual profit (final FOB × the current rate − the exact cost, in ₹ with the % under it). Each step has its own column, and the Excel, PDF and Word downloads carry every one of them.",
+      "Price list → Final FOB: typed to four places (it was cut at two). Click the calculated FOB to take it as the final FOB, rounded to four places.",
+      "Price list: every figure says which basis it is in — per pc or per 100 — as the item is set up (Setup → Items → Purchase basis and FOB basis). The purchase price is typed in its purchase basis; the selling price, both FOBs, the sale difference and the actual profit are in the FOB basis; the exact cost is a piece, with the cost per 100 under it for an item sold by the hundred (VP, Hansa, Kiran).",
+      "Setup → Items: the purchase price and FOB price boxes are labelled with their basis as it is chosen (Purchase price ₹ per 100, FOB price $ per pc …), and the purchase price takes up to four places — in the Excel of the item master too.",
+      "Fixed: Setup → Items → edit, the note on a changed price said the open orders were placed at the purchase price rounded to the rupee (₹3 for ₹3.45). It now gives it to its places, with its basis.",
+      "Setup → Items → Boxes per container: every Oswin item now carries its own figure from your Oswin Boxes per Container sheet (600, 588, 790 … — the hydro tubes by the bundle), set once on the first start of this version. A new Oswin item takes its figure from the sheet by its GD code. The price list costs those items at their own container now, not at an estimate from the box's volume. The plain pipes (PEL) and the black tubing are not on the sheet and are left as they were.",
+      "Fixed: Suppliers' Reports → GST declaration (LUT) in Word: the signature, the enclosures and the foot ran onto a page of their own. Each letter is one page again, as in the PDF.",
+      "Cleaner forms: a label keeps its name, and what stood in brackets after it — the unit or an aside, e.g. Barcode cost (₹ / sheet), Skid weight (kg), Approx freight (US$) — is in its ⓘ, so every label in a row stays on one line and the boxes line up. The price list's dashboard, the invoice costing, the item form, Setup and the shipment details all read this way, and a column heading with a note shows its ⓘ beside it.",
+    ],
+  },
+  {
     version: "7.14.0",
     date: "2026-12-11",
     notes: [
