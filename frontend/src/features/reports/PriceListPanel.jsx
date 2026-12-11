@@ -596,11 +596,11 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
   const takeCalc = (r) => set(r.item_id, "fob", String(fourPlaces(work(r).calcFob)));
   const cols = [
     { key: "code", w: 108, label: "GD / item code", primary: true, render: (r) => (
-      <span className="pl-cell" title={r.code}>
+      <span className="pl-cell pc-sup" title={r.code}>
         <Mono>{r.gd || r.code}</Mono>
         {r.code && r.code !== r.gd && <span className="pl-old">{r.code}</span>}
       </span>) },
-    { key: "sup", w: 150, label: "Supplier", render: (r) => <span title={sups[r.supplier_id]?.name}>{sups[r.supplier_id]?.name || "—"}</span> },
+    { key: "sup", w: 150, label: "Supplier", render: (r) => <span className="pc-sup" title={sups[r.supplier_id]?.name}>{sups[r.supplier_id]?.name || "—"}</span> },
     { key: "uv", label: "Purchase price ₹", align: "r",
       hint: "Typed in the item's purchase basis — per pc, or per 100 for an item bought by the hundred (Setup → Items → Purchase basis). The price in force is over the box.",
       render: (r) => {
