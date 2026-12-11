@@ -6,9 +6,12 @@ import { localToday } from "../../lib/prices.js";
 import { HistoryModal } from "../reports/PriceListPanel.jsx";
 import { useSuppliers, useUpdateItem, usePendingForItem, useApplyPrices } from "../../api/hooks.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
-import { inr, usdp, dmyNum } from "../../lib/format.js";
+import { usdp, dmyNum } from "../../lib/format.js";
 import RecordModal from "./RecordModal.jsx";
-import { itemSchema } from "./itemFields.js";
+import { itemSchema, basisWord } from "./itemFields.js";
+
+/* A rate as typed: two places at least, four at most (₹3.45, ₹0.0345). */
+const trimFig = (v) => (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 /* Edit one master item. Every field the workbook carries is editable, grouped
    the way the add drawer groups them.
@@ -136,8 +139,8 @@ export default function ItemEditModal({ item, onClose }) {
             </div>
             <div style={{ marginTop: 4, color: "var(--muted)" }}>
               Leave this unticked and those orders keep the price
-              {item.unit_value ? <> they were placed at ({inr(item.unit_value)}
-                {item.unit_fob100 ? <> · {usdp(item.unit_fob100)}{item.fob_mode === "100" ? "/100" : "/pc"}</> : null})</> : null}.
+              {item.unit_value ? <> they were placed at (₹{trimFig(item.unit_value)} {basisWord(item.value_mode)}
+                {item.unit_fob100 ? <> · {usdp(item.unit_fob100)} {basisWord(item.fob_mode)}</> : null})</> : null}.
               Anything already delivered never moves either way, and new orders dated from {dmyNum(since)} always use the new price.
             </div>
             {older.length > 0 && (

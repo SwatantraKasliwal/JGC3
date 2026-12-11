@@ -4,6 +4,7 @@ import {
   HelpCircle, Info as InfoIcon, Search, ChevronRight,
 } from "lucide-react";
 import { passwordRules } from "../../lib/password.js";
+import { splitAside } from "../../lib/labels.js";
 import { useIsMobile } from "../../lib/useIsMobile.js";
 import { Select as AppSelect, DateInput as AppDateInput, XScroll as AppXScroll } from "./pickers.jsx";
 import { ShipLoader, ShipSpin } from "./ShipLoader.jsx";
@@ -115,12 +116,23 @@ export function Info({ children }) {
   );
 }
 
-export const Field = ({ label, hint, children, style }) => (
-  <label className="field" style={style}>
-    {label && <div className="label">{label}{hint && <Info>{hint}</Info>}</div>}
-    {children}
-  </label>
-);
+/* The bracket after a label goes into its "i" (lib/labels.js, V-7.15.0).
+   Returns [label, hint]: the aside first, in bold, then any hint given. */
+export function splitLabel(label, hint) {
+  const { name, aside } = splitAside(label);
+  if (!aside) return [label, hint];
+  return [name, hint ? <><b>{aside}</b><br />{hint}</> : aside];
+}
+
+export const Field = ({ label, hint, children, style }) => {
+  const [name, help] = splitLabel(label, hint);
+  return (
+    <label className="field" style={style}>
+      {label && <div className="label">{name}{help && <Info>{help}</Info>}</div>}
+      {children}
+    </label>
+  );
+};
 
 export const SearchInput = ({ value, onChange, placeholder = "Search…", style }) => (
   <div className="searchwrap" style={style}>
@@ -585,7 +597,12 @@ export function DataTable({
     <>
     <AppXScroll className="tbl-wrap" style={maxHeight ? { maxHeight } : undefined} deps={[shown.length, cols.length]}>
       <table className="tbl">
-        <thead><tr>{cols.map((c, i) => <th key={c.key} className={cls(i)} style={frz(i)}>{c.label}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, i) => {
+          /* A column's own `hint`, or the bracket in its label, shows as an
+             "i" beside the heading (V-7.15.0). */
+          const [name, help] = splitLabel(c.label, c.hint);
+          return <th key={c.key} className={cls(i)} style={frz(i)}>{name}{help && <Info>{help}</Info>}</th>;
+        })}</tr></thead>
         <tbody>
           {shown.map((r, ri) => (
             <Fragment key={rowKey ? rowKey(r, ri) : ri}>

@@ -6,9 +6,12 @@ balance matrix (doc 39), the PO roll-up (with completed suppliers dropped),
 item-wise order detail (doc 37), invoice serial ranges and the dispatch → ship
 status lifecycle. All functions operate on ORM objects and return plain dicts.
 """
+import json
 import math
 import re
 from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
 
 
 def boxes_for(qty, packing) -> int:
@@ -1420,8 +1423,8 @@ COSTING_REPORT_FORMULAS = [
 
 # Suppliers whose goods fill a standard container at 500 boxes (V-7.12.0):
 # Kiran, VP and Hansa — a new item of theirs starts at it, and migrate.py gave
-# it once to every item of theirs that had none. Oswin's figure is still to
-# come, so its items are left blank (the volume stands in meanwhile).
+# it once to every item of theirs that had none. Oswin's differ by the carton:
+# each item's figure comes from their own sheet (V-7.15.0, oswin_boxes below).
 STANDARD_BPC = 500
 _STANDARD_BPC_RE = re.compile(r"\bkiran\b|\bhansa\b|\bvp\b|^vp", re.I)
 
@@ -1432,6 +1435,56 @@ def standard_boxes(supplier_text) -> int | None:
     if not t or re.search(r"oswin", t, re.I):
         return None
     return STANDARD_BPC if _STANDARD_BPC_RE.search(t) else None
+
+
+# Oswin's boxes per container, item by item (V-7.15.0) — from the client's
+# "Oswin Boxes per Container.xlsx" (app/data/oswin_boxes.json), as the sheet
+# shows each figure: to no places. Found by GD code, else by item code, read
+# without case, spaces or hyphens ("PFH-1305" = "pfh 1305").
+OSWIN_BOXES_PATH = Path(__file__).resolve().parent / "data" / "oswin_boxes.json"
+
+
+def _code_key(s) -> str:
+    return re.sub(r"[^0-9a-z]", "", str(s or "").lower())
+
+
+@lru_cache(maxsize=1)
+def _oswin_boxes_table() -> tuple[dict, dict]:
+    try:
+        rows = json.loads(OSWIN_BOXES_PATH.read_text(encoding="utf-8")).get("items") or []
+    except (OSError, ValueError):
+        return {}, {}
+    by_gd, by_code = {}, {}
+    for r in rows:
+        try:
+            n = int(r.get("boxes") or 0)
+        except (TypeError, ValueError):
+            continue
+        if n <= 0:
+            continue
+        if _code_key(r.get("gd")):
+            by_gd[_code_key(r.get("gd"))] = n
+        if _code_key(r.get("code")):
+            by_code.setdefault(_code_key(r.get("code")), n)
+    return by_gd, by_code
+
+
+def is_oswin(supplier_text) -> bool:
+    return bool(re.search(r"oswin", str(supplier_text or ""), re.I))
+
+
+def oswin_boxes(gd, code=None) -> int | None:
+    """An Oswin item's boxes per container off their sheet, or None."""
+    by_gd, by_code = _oswin_boxes_table()
+    return by_gd.get(_code_key(gd)) or (by_code.get(_code_key(code)) if code else None) or None
+
+
+def default_boxes(supplier_text, gd=None, code=None) -> int | None:
+    """What a new item of this supplier fills a container with: 500 for Kiran,
+    VP and Hansa, Oswin's own figure for the item, else None."""
+    if is_oswin(supplier_text):
+        return oswin_boxes(gd, code)
+    return standard_boxes(supplier_text)
 
 
 # ============================================================================
@@ -1693,33 +1746,64 @@ def sheets_per_box(item) -> float:
 
 
 def piece_cost(purchase_pc, item, params, commission_pct=0.0, cartons=True) -> dict:
-    """The estimated cost of one piece, ₹: purchase plus its share of the
-    barcodes, the carton (none when the supplier packs without one), the
-    transport, the other charges and the commission."""
+    """The estimated cost of one piece, ₹ — worked box by box and container by
+    container, as the office's sheet works it (V-7.15.0):
+
+      01 base cost / box = purchase / box + barcode / box + carton / box
+                           (no carton when the supplier packs without one)
+      02 container base  = base cost / box × boxes per container
+      03 container total = container base + freight + other charges
+                           + commission (the supplier's % of the container's
+                           purchase value)
+      04 cost / box      = container total ÷ boxes per container
+      05 exact cost / pc = cost / box ÷ pieces per box
+
+    With no boxes per container the container's charges cannot be shared:
+    the cost / box is the base cost plus the commission. The per-piece shares
+    (barcode, carton, transport, other, commission) are the same figures over
+    one piece. Mirrored in frontend/src/lib/priceCosting.js — keep in step."""
     purchase_pc = _fin(purchase_pc)
-    packing = int(getattr(item, "packing", 0) or 0)
+    pcs = int(getattr(item, "packing", 0) or 0)
     bpc, src = boxes_per_container(item)
-    container_pcs = bpc * packing
+    pct = _fin(commission_pct)
     out = {
-        "purchase": purchase_pc,
-        "barcode": (sheets_per_box(item) * _fin(params.barcode_sheet) / packing) if packing else 0.0,
-        "carton": (_fin(params.carton_price) / packing) if packing and cartons else 0.0,
-        "transport": (_fin(params.transport_fcl) / container_pcs) if container_pcs else 0.0,
-        "other": (_fin(params.other_fcl) / container_pcs) if container_pcs else 0.0,
-        "commission": purchase_pc * _fin(commission_pct) / 100,
-        "boxes_per_container": bpc, "bpc_from": src, "container_pcs": container_pcs,
+        "purchase": purchase_pc, "pcs": pcs,
+        "purchase_box": purchase_pc * pcs,
+        "barcode_box": (sheets_per_box(item) * _fin(params.barcode_sheet)) if pcs else 0.0,
+        "carton_box": _fin(params.carton_price) if pcs and cartons else 0.0,
+        "boxes": bpc, "boxes_per_container": bpc, "bpc_from": src, "container_pcs": bpc * pcs,
     }
-    out["cost"] = out["purchase"] + out["barcode"] + out["carton"] + out["transport"] + out["other"] + out["commission"]
+    out["base_box"] = out["purchase_box"] + out["barcode_box"] + out["carton_box"]          # 01
+    out["container_base"] = out["base_box"] * bpc                                           # 02
+    out["freight"] = _fin(params.transport_fcl) if bpc and pcs else 0.0
+    out["other_fcl"] = _fin(params.other_fcl) if bpc and pcs else 0.0
+    out["commission_fcl"] = out["purchase_box"] * bpc * pct / 100
+    out["container_total"] = (out["container_base"] + out["freight"] + out["other_fcl"]
+                              + out["commission_fcl"])                                     # 03
+    out["cost_box"] = (out["container_total"] / bpc if bpc
+                       else out["base_box"] + out["purchase_box"] * pct / 100)              # 04
+    out["cost"] = out["cost_box"] / pcs if pcs else purchase_pc * (1 + pct / 100)          # 05
+    out["barcode"] = out["barcode_box"] / pcs if pcs else 0.0
+    out["carton"] = out["carton_box"] / pcs if pcs else 0.0
+    out["transport"] = out["freight"] / out["container_pcs"] if out["container_pcs"] else 0.0
+    out["other"] = out["other_fcl"] / out["container_pcs"] if out["container_pcs"] else 0.0
+    out["commission"] = purchase_pc * pct / 100
     return out
 
 
 def price_estimate(purchase_pc, item, params, commission_pct=0.0, margin_pct=0.0, final_fob_pc=None, cartons=True) -> dict:
-    """The FOB a piece should sell at — cost plus the margin, at the quoted
-    rate — and, given the FOB actually settled on, the profit it really makes
-    at today's rate. Both FOBs are $ per piece."""
+    """The FOB a piece should sell at and the profit the FOB settled on really
+    makes (V-7.15.0):
+
+      06 selling price ₹  = exact cost × ( 1 + margin % )
+      07 calculated FOB $ = selling price ÷ quoted ₹/$
+      10 actual profit ₹  = final FOB × current ₹/$ − exact cost (and in % of it)
+
+    Both FOBs are $ per piece."""
     c = piece_cost(purchase_pc, item, params, commission_pct, cartons)
     quoted, current = _fin(params.ex_rate), _fin(params.real_rate)
-    c["fob_calc"] = (c["cost"] * (1 + _fin(margin_pct) / 100) / quoted) if quoted else 0.0
-    c["actual_pct"] = (((_fin(final_fob_pc) * current - c["cost"]) * 100 / c["cost"])
-                       if final_fob_pc is not None and c["cost"] else None)
+    c["selling"] = c["cost"] * (1 + _fin(margin_pct) / 100)
+    c["fob_calc"] = (c["selling"] / quoted) if quoted else 0.0
+    c["actual"] = (_fin(final_fob_pc) * current - c["cost"]) if final_fob_pc is not None else None
+    c["actual_pct"] = (c["actual"] * 100 / c["cost"]) if c["actual"] is not None and c["cost"] else None
     return c

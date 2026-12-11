@@ -1299,3 +1299,92 @@ test("the reports' plain-table Arial leaves the forms typed in their own face", 
   assert.ok(lead(PREVIEW_CSS_7131).includes(`:not(${FORM_WRAPS})`), "preview: the Arial rule skips the forms");
   assert.match(PRINT_CSS_7131, /:where\([^)]*\.sup[^)]*\) td \{ font-family: inherit; font-size: inherit; \}/);
 });
+
+
+/* ---- V-7.15.0: the price worked box by box, then by the container --------- */
+import { pieceCost as pc714, priceEstimate as pe714, fourDp, fourPlaces, inBasis as inBasis714 } from "../src/lib/priceCosting.js";
+import { splitAside } from "../src/lib/labels.js";
+import { basisWord, fieldLabel } from "../src/features/setup/itemFields.js";
+import { FORMATS as XFORMATS } from "../src/lib/xlsx.js";
+
+/* The same case backend/tests/test_v7150.py works through calc.price_estimate. */
+const P714 = { barcode_sheet: 20, carton_price: 56, transport_fcl: 25000, other_fcl: 50000, ex_rate: 91, real_rate: 88 };
+const R714 = { packing: 100, boxes_per_container: 500, sheets_per_box: 0.8, commission_pct: 3 };
+const near714 = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} ≠ ${b}`);
+
+test("7.15.0: the ten steps, one after another", () => {
+  const e = pe714(0.8, R714, P714, { margin: 10, finalFobPc: 0.05 });
+  near714(e.purchase_box, 80, "purchase / box");
+  near714(e.barcode_box, 16, "barcode / box");
+  near714(e.carton_box, 56, "carton / box");
+  near714(e.base_box, 152, "01 base cost / box");
+  near714(e.container_base, 76000, "02 container base");
+  near714(e.freight, 25000, "freight");
+  near714(e.other_fcl, 50000, "other");
+  near714(e.commission_fcl, 1200, "commission = 3 % of 80 × 500");
+  near714(e.container_total, 152200, "03 container total");
+  near714(e.cost_box, 304.4, "04 cost / box");
+  near714(e.cost, 3.044, "05 exact cost / pc");
+  near714(e.selling, 3.3484, "06 selling price");
+  near714(e.fob_calc, 3.3484 / 91, "07 calculated FOB");
+  near714(e.actual, 0.05 * 88 - 3.044, "10 actual profit ₹");
+  near714(e.actual_pct, ((0.05 * 88 - 3.044) * 100) / 3.044, "10 actual profit %");
+});
+
+test("7.15.0: the container working equals the old piece-by-piece sum", () => {
+  for (const [pur, row] of [[0.8, R714], [12.34, { packing: 400, boxes_per_container: 600, sheets_per_box: 3.36, commission_pct: 0 }],
+    [0.0345, { packing: 1000, boxes_per_container: 500, sheets_per_box: 8.8, commission_pct: 3, cartons: false }]]) {
+    const e = pc714(pur, row, P714);
+    near714(e.cost, e.purchase + e.barcode + e.carton + e.transport + e.other + e.commission, `sum at ${pur}`);
+  }
+});
+
+test("7.15.0: no container or no pieces a box — nothing divided by nothing", () => {
+  const e = pe714(2, { packing: 10, boxes_per_container: 0, sheets_per_box: 0, commission_pct: 3 }, P714);
+  assert.equal(e.container_base, 0);
+  assert.equal(e.freight, 0);
+  assert.equal(e.other_fcl, 0);
+  near714(e.cost_box, 20 + 56 + 0.6, "base + commission a box");
+  near714(e.cost, 2 + 5.6 + 0.06, "a piece");
+  assert.equal(e.actual, null);
+  assert.equal(e.actual_pct, null);
+  const z = pc714(1, { packing: 0, boxes_per_container: 500, commission_pct: 3 }, P714);
+  near714(z.cost, 1.03, "no pieces a box: purchase + commission");
+  assert.equal(z.freight, 0);
+  assert.ok(Number.isFinite(pe714(1, R714, { ...P714, ex_rate: 0 }).fob_calc));
+});
+
+test("7.15.0: per 100 — the sale side in the item's FOB basis", () => {
+  const e = pe714(3.45 / 100, { packing: 1000, boxes_per_container: 500, sheets_per_box: 0, commission_pct: 0 }, P714, { margin: 0 });
+  near714(inBasis714(e.cost, "100"), e.cost * 100, "cost per 100");
+  near714(inBasis714(e.fob_calc, "100"), (e.cost * 100) / 91, "FOB per 100");
+});
+
+test("7.15.0: final FOB typed to four places", () => {
+  assert.equal(fourDp("0.12345"), "0.1234");
+  assert.equal(fourDp("0.0835"), "0.0835");
+  assert.equal(fourDp("1.2"), "1.2");
+  assert.equal(fourDp(""), "");
+  assert.equal(fourPlaces(0.03679), 0.0368);
+  assert.equal(fourPlaces(0.00005), 0.0001);
+  assert.equal(XFORMATS.inr4, '"₹"#,##0.0000');
+});
+
+test("7.15.0: a label's bracket goes into its i", () => {
+  assert.deepEqual(splitAside("Barcode cost (₹ / sheet)"), { name: "Barcode cost", aside: "₹ / sheet" });
+  assert.deepEqual(splitAside("Skid weight (kg)"), { name: "Skid weight", aside: "kg" });
+  assert.deepEqual(splitAside("Buyer name (as on the PO) *"), { name: "Buyer name *", aside: "as on the PO" });
+  assert.deepEqual(splitAside("Other reference(s)"), { name: "Other reference(s)", aside: "" });
+  assert.deepEqual(splitAside("Serial (carton) start"), { name: "Serial (carton) start", aside: "" });
+  assert.deepEqual(splitAside("Note"), { name: "Note", aside: "" });
+  assert.deepEqual(splitAside("Odd ( )"), { name: "Odd ( )", aside: "" });
+  assert.equal(splitAside(null).aside, "");
+});
+
+test("7.15.0: the item form names a price's basis", () => {
+  assert.equal(basisWord("100"), "per 100");
+  assert.equal(basisWord("piece"), "per pc");
+  assert.equal(basisWord(undefined), "per pc");
+  assert.equal(fieldLabel({ label: (f) => `Purchase price ₹ ${basisWord(f.value_mode)}` }, { value_mode: "100" }), "Purchase price ₹ per 100");
+  assert.equal(fieldLabel({ label: "Code *" }, {}), "Code *");
+});

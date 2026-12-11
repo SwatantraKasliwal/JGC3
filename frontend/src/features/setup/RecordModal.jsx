@@ -145,7 +145,7 @@ export default function RecordModal({ title, schema, value, onSave, onClose, sav
             <div className="eyebrow" style={{ display: "flex", alignItems: "center" }}>{s.section}{s.hint && <Info>{s.hint}</Info>}</div>
           </div>
         ) : (
-          <Field key={s.key} label={s.label} hint={s.hint} style={s.span ? { gridColumn: `span ${s.span}` } : undefined}>
+          <Field key={s.key} label={typeof s.label === "function" ? s.label(f) : s.label} hint={s.hint} style={s.span ? { gridColumn: `span ${s.span}` } : undefined}>
             {control(s)}
           </Field>
         ))}

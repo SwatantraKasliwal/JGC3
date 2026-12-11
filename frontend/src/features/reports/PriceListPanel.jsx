@@ -18,7 +18,7 @@ import { dmyNum, num, todayISO } from "../../lib/format.js";
 import { downloadGridExcel, downloadGridPDF, downloadGridWord } from "../../lib/download.js";
 import { setLeaveGuard, clearLeaveGuard, guardedLeave } from "../../lib/leaveGuard.js";
 import { basisLabel, localToday, figure, sameFig } from "../../lib/prices.js";
-import { priceEstimate, perPiece, inBasis, pctChange, suspect, SUSPECT_PCT } from "../../lib/priceCosting.js";
+import { priceEstimate, perPiece, inBasis, pctChange, suspect, SUSPECT_PCT, fourDp, fourPlaces } from "../../lib/priceCosting.js";
 
 /* Other Reports → Price list — one list for one buyer (V-7.11.0).
 
@@ -394,13 +394,15 @@ function useFiltered(rows, sup, q, itemOf) {
 }
 
 /* ---- The dashboard: the charges a piece is costed with, and the rates ----- */
+/* [key, label, unit, what it is, a rate?] — the label stays one line; the
+   unit and the explanation sit in its "i" (V-7.15.0). */
 const DASH = [
-  ["barcode_sheet", "Barcode cost", "₹ / sheet"],
-  ["carton_price", "Carton cost", "₹ / box"],
-  ["transport_fcl", "Transportation", "₹ / container"],
-  ["other_fcl", "Other charges (CHA etc.)", "₹ / container"],
-  ["ex_rate", "Quoted exchange rate", "₹ / $ — buffer included", true],
-  ["real_rate", "Current exchange rate", "₹ / $ — the market today", true],
+  ["barcode_sheet", "Barcode cost", "₹ / sheet", "One sheet of barcode labels. Barcode / box = the sheets a box uses × this."],
+  ["carton_price", "Carton cost", "₹ / box", "One carton. Left off for a supplier set to no cartons (Setup → Suppliers)."],
+  ["transport_fcl", "Transportation", "₹ / container", "The freight for one container (₹25,000–30,000), added to the container's cost and shared by the boxes it holds."],
+  ["other_fcl", "Other charges", "₹ / container — CHA etc.", "CHA and the other charges for one container (about ₹60,000), added to the container's cost and shared by the boxes it holds."],
+  ["ex_rate", "Quoted exchange rate", "₹ / $ — buffer included", "The rate the FOB is quoted at: Calculated FOB = selling price ÷ this.", true],
+  ["real_rate", "Current exchange rate", "₹ / $ — the market today", "Today's rate: Actual profit = final FOB × this − the exact cost.", true],
 ];
 const dashNumbers = (d) => Object.fromEntries(DASH.map(([k]) => [k, Number(d?.[k]) || 0]));
 
@@ -424,8 +426,8 @@ function Dashboard({ saved, draft, setDraft, canEdit }) {
         )}
       </div>
       <div className="pc-dash">
-        {DASH.map(([k, label, unit, rate]) => (
-          <Field key={k} label={`${label} (${unit})`}>
+        {DASH.map(([k, label, unit, about, rate]) => (
+          <Field key={k} label={label} hint={<><b>{unit}</b><br />{about}</>}>
             <span className={rate ? "pc-rates" : undefined} style={{ display: "block" }}>
               <NumberInput decimal className="input-sm num-in" value={shown[k] ?? ""} disabled={!canEdit} aria-label={label}
                 onChange={(v) => setDraft({ ...shown, [k]: v })} />
@@ -439,23 +441,30 @@ function Dashboard({ saved, draft, setDraft, canEdit }) {
 }
 
 const rs4 = (v) => `₹${num(v, 4)}`;
+const rs2 = (v) => `₹${num(v, 2)}`;
 const pctTxt = (v, d = 1) => (v == null ? "—" : `${v < 0 ? "−" : v > 0 ? "+" : ""}${num(Math.abs(v), d)}%`);
+/* A signed amount: +$0.0100, −₹0.2500. */
+const signedTxt = (v, unit, d = 4) => `${v < 0 ? "−" : v > 0 ? "+" : ""}${unit}${num(Math.abs(v), d)}`;
 const toneOf = (v) => (v == null ? "" : v >= 0 ? "green" : "amber");
-/* An FOB as the invoice takes it: two places, typed no further. */
-const twoDp = (v) => String(v).replace(/^(\d*\.\d{2})\d+$/, "$1");
+/* ₹ in an item's basis: four places a piece, two per 100. */
+const rsIn = (v, mode) => (mode === "100" ? `₹${num(v, 2)}` : `₹${num(v, 4)}`);
+const faint = <span style={{ color: "var(--faint)" }}>—</span>;
 
+/* The revised working (V-7.15.0), step by step as the columns run. */
 const PRICE_FORMULAS = [
-  ["Price difference %", "( New purchase price − current ) ÷ current × 100 — a move of " + SUSPECT_PCT + " % or more is flagged to check"],
-  ["Barcode / pc", "Barcode sheets a box uses × ₹ per sheet ÷ pieces per box"],
-  ["Carton / pc", "₹ per carton ÷ pieces per box — none for a supplier set to no cartons (Setup → Suppliers)"],
-  ["Transport / pc", "Transport ₹ per container ÷ ( boxes per container × pieces per box )"],
-  ["Other / pc", "Other ₹ per container ÷ ( boxes per container × pieces per box )"],
-  ["Commission / pc", "Purchase price × the supplier's % (Setup → Suppliers → Commission %)"],
-  ["Cost / pc", "Purchase + barcode + carton + transport + other + commission"],
-  ["Calculated FOB $", "Cost × ( 1 + margin % ) ÷ quoted exchange rate"],
-  ["Final FOB $", "Typed, two places — what the invoice takes"],
-  ["Sale diff %", "( New FOB − old FOB ) ÷ old FOB × 100 — the FOB in force against the final FOB typed"],
-  ["Actual profit %", "( Final FOB × current exchange rate − cost ) ÷ cost × 100"],
+  ["01 Base cost / box", "Purchase / box + barcode / box + carton / box. Purchase / box = the purchase price a piece × pieces per box (a price per 100 is ÷ 100 first); barcode / box = the sheets a box uses × ₹ a sheet; carton / box = ₹ a carton (none for a supplier set to no cartons)."],
+  ["02 Container base", "Base cost / box × boxes per container (Setup → Items → Boxes per container — the box's volume stands in while it is blank)."],
+  ["03 Container total", "Container base + transportation + other charges + commission. Commission = the supplier's % (Setup → Suppliers: Hansa 3 %, the others none) of the container's purchase value, purchase / box × boxes."],
+  ["04 Cost / box", "Container total ÷ boxes per container."],
+  ["05 Exact cost / pc", "Cost / box ÷ pieces per box."],
+  ["06 Selling price ₹", "Exact cost × ( 1 + margin % )."],
+  ["07 Calculated FOB $", "Selling price ÷ quoted exchange rate."],
+  ["08 Final FOB $", "Typed, up to four places — or click the calculated FOB to take it."],
+  ["09 Sale diff $", "Final FOB − the FOB in force (the “now” figure over the box); the same in % beneath."],
+  ["10 Actual profit ₹", "Final FOB × current exchange rate − exact cost; in % of the cost beneath. Until a final FOB is typed, worked at the FOB in force."],
+  ["Diff %", `( New purchase price − current ) ÷ current × 100 — a move of ${SUSPECT_PCT} % or more is flagged to check.`],
+  ["Per pc · per 100", "Each item is worked in the basis set on it (Setup → Items → Purchase basis and FOB basis). The purchase price is typed in its purchase basis; box and container figures are per box and per container; the exact cost is a piece (and per 100 under it for an item sold by the hundred); the selling price, both FOBs, the sale difference and the actual profit are in the item's FOB basis — each marked per pc or per 100."],
+  ["No boxes per container", "The container's charges cannot be shared out: the cost / box is the base cost plus the commission, and the row says to set the boxes."],
 ];
 
 /* ============================================================================
@@ -501,11 +510,17 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
     const est = priceEstimate(perPiece(uv, r.value_mode), r, params, {
       margin: margin ?? 0, finalFobPc: perPiece(fob, r.fob_mode),
     });
+    /* The sale side reads in the item's FOB basis — per pc or per 100. */
+    const fm = r.fob_mode;
     return {
       uvNew, uv, diff: uvNew != null ? pctChange(r.unit_value, uvNew) : null,
-      margin, marginTyped, fobNew, fob, est, calcFob: inBasis(est.fob_calc, r.fob_mode),
-      // The sale moving: the FOB in force against the final FOB (V-7.12.0).
+      margin, marginTyped, fobNew, fob, est, fm,
+      selling: inBasis(est.selling, fm), calcFob: inBasis(est.fob_calc, fm),
+      // 09 The sale moving: the final FOB against the FOB in force ($ and %).
+      saleAmt: fobNew != null ? fobNew - (Number(r.unit_fob100) || 0) : null,
       saleDiff: fobNew != null ? pctChange(r.unit_fob100, fobNew) : null,
+      // 10 What the final FOB really leaves, ₹ in the FOB basis.
+      actual: est.actual == null ? null : inBasis(est.actual, fm),
     };
   };
   const change = (r) => {
@@ -573,6 +588,12 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
   };
 
   const basisTag = (mode) => <i className="pc-est">{basisLabel(mode)}</i>;
+  const fig = (v, d = 2) => <span className="pc-fig">{d === 4 ? rs4(v) : rs2(v)}</span>;
+  /* Box and container figures need a container to share; without one the
+     container's own columns stay empty. */
+  const boxed = (r) => Number(r.boxes_per_container) > 0 && Number(r.packing) > 0;
+  /* Take the calculated FOB as the final one, rounded to four places. */
+  const takeCalc = (r) => set(r.item_id, "fob", String(fourPlaces(work(r).calcFob)));
   const cols = [
     { key: "code", w: 108, label: "GD / item code", primary: true, render: (r) => (
       <span className="pl-cell" title={r.code}>
@@ -580,17 +601,19 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
         {r.code && r.code !== r.gd && <span className="pl-old">{r.code}</span>}
       </span>) },
     { key: "sup", w: 150, label: "Supplier", render: (r) => <span title={sups[r.supplier_id]?.name}>{sups[r.supplier_id]?.name || "—"}</span> },
-    { key: "uv", label: "Purchase price ₹", align: "r", render: (r) => {
-      const w = work(r);
-      return (
-        <OldNew old={<>current <b>₹{num(r.unit_value, 2)}</b> <i>{basisLabel(r.value_mode)}</i></>} value={draft[r.item_id]?.uv ?? ""}
-          placeholder="new ₹" disabled={!canEdit} width={96} changed={w.uvNew != null && !sameFig(w.uvNew, r.unit_value)}
-          onChange={(v) => set(r.item_id, "uv", v)} />
-      );
-    } },
-    { key: "diff", w: 92, label: "Diff %", align: "r", render: (r) => {
+    { key: "uv", label: "Purchase price ₹", align: "r",
+      hint: "Typed in the item's purchase basis — per pc, or per 100 for an item bought by the hundred (Setup → Items → Purchase basis). The price in force is over the box.",
+      render: (r) => {
+        const w = work(r);
+        return (
+          <OldNew old={<>current <b>₹{num(r.unit_value, 2)}</b> <i>{basisLabel(r.value_mode)}</i></>} value={draft[r.item_id]?.uv ?? ""}
+            placeholder={`new ₹ ${basisLabel(r.value_mode)}`} disabled={!canEdit} width={110} changed={w.uvNew != null && !sameFig(w.uvNew, r.unit_value)}
+            onChange={(v) => set(r.item_id, "uv", v)} />
+        );
+      } },
+    { key: "diff", w: 92, label: "Diff %", align: "r", hint: `New purchase price against the current one. ${SUSPECT_PCT} % or more is flagged to check the entry.`, render: (r) => {
       const { diff } = work(r);
-      if (diff == null) return <span style={{ color: "var(--faint)" }}>—</span>;
+      if (diff == null) return faint;
       return (
         <span>
           <Pill tone={suspect(diff) ? "amber" : diff > 0 ? "" : "green"}>{pctTxt(diff)}</Pill>
@@ -598,19 +621,51 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
         </span>
       );
     } },
-    { key: "barcode", label: "Barcode / pc", align: "r", render: (r) => <span className="pc-fig">{rs4(work(r).est.barcode)}</span> },
-    { key: "carton", label: "Carton / pc", align: "r", render: (r) => <span className="pc-fig">{rs4(work(r).est.carton)}</span> },
-    { key: "transport", label: "Transport / pc", align: "r", render: (r) => (
-      <span className="pc-fig" title={r.boxes_per_container ? `${r.boxes_per_container} boxes × ${r.packing} pcs a container` : "No boxes per container"}>
-        {rs4(work(r).est.transport)}
-        {r.bpc_from === "volume" && <i className="pc-est">est. {r.boxes_per_container} boxes</i>}
-        {r.bpc_from === "none" && <span className="pc-warn">set boxes / container</span>}
-      </span>) },
-    { key: "commission", label: "Commission / pc", align: "r", render: (r) => (
-      <span className="pc-fig">{rs4(work(r).est.commission)}{r.commission_pct ? <i className="pc-est">{num(r.commission_pct, 1)}%</i> : null}</span>) },
-    { key: "other", label: "Other / pc", align: "r", render: (r) => <span className="pc-fig">{rs4(work(r).est.other)}</span> },
-    { key: "cost", label: "Cost / pc", align: "r", strong: true, render: (r) => <span className="pc-fig">{rs4(work(r).est.cost)}</span> },
-    { key: "margin", label: "Margin %", align: "r", render: (r) => {
+    { key: "pcs", w: 76, label: "Pcs / box", align: "r", hint: "Pieces per box — Setup → Items.",
+      render: (r) => (Number(r.packing) > 0 ? <span className="pc-fig">{num(r.packing, 0)}</span> : <span className="pc-warn">set pcs / box</span>) },
+    { key: "pbox", label: "Purchase / box ₹", align: "r", hint: "Purchase price a piece × pieces per box.",
+      render: (r) => fig(work(r).est.purchase_box) },
+    { key: "bbox", label: "Barcode / box ₹", align: "r", hint: "Barcode sheets a box uses × ₹ a sheet (the dashboard's barcode cost).",
+      render: (r) => (
+        <span className="pc-fig">{rs2(work(r).est.barcode_box)}<i className="pc-est">{num(r.sheets_per_box, 3)} sheet{Number(r.sheets_per_box) === 1 ? "" : "s"}</i></span>) },
+    { key: "cbox", label: "Carton / box ₹", align: "r", hint: "₹ a carton (the dashboard's carton cost) — none for a supplier set to no cartons.",
+      render: (r) => (
+        <span className="pc-fig">{rs2(work(r).est.carton_box)}{r.cartons === false && <i className="pc-est">no cartons</i>}</span>) },
+    { key: "base", label: "Base cost / box ₹", align: "r", strong: true, hint: "01 — purchase / box + barcode / box + carton / box.",
+      render: (r) => fig(work(r).est.base_box) },
+    { key: "bpc", w: 100, label: "Boxes / container", align: "r",
+      hint: "Setup → Items → Boxes per container. Marked “est.” where the box's volume stands in for a blank figure.",
+      render: (r) => (
+        <span className="pc-fig" title={r.boxes_per_container ? `${r.boxes_per_container} boxes × ${r.packing} pcs = ${num(r.boxes_per_container * r.packing, 0)} pcs a container` : "No boxes per container"}>
+          {r.boxes_per_container ? num(r.boxes_per_container, 0) : "—"}
+          {r.bpc_from === "volume" && <i className="pc-est">est. from volume</i>}
+          {r.bpc_from === "none" && <span className="pc-warn">set boxes / container</span>}
+        </span>) },
+    { key: "cbase", label: "Container base ₹", align: "r", hint: "02 — base cost / box × boxes per container.",
+      render: (r) => (boxed(r) ? fig(work(r).est.container_base) : faint) },
+    { key: "freight", label: "Transport ₹", align: "r", hint: "Transportation for the container — the dashboard's figure.",
+      render: (r) => (boxed(r) ? fig(work(r).est.freight) : faint) },
+    { key: "otherc", label: "Other charges ₹", align: "r", hint: "CHA and the other charges for the container — the dashboard's figure.",
+      render: (r) => (boxed(r) ? fig(work(r).est.other_fcl) : faint) },
+    { key: "commission", label: "Commission ₹", align: "r",
+      hint: "The supplier's % (Setup → Suppliers — Hansa 3 %) × the container's purchase value (purchase / box × boxes). With no boxes per container, the box's share.",
+      render: (r) => {
+        const e = work(r).est;
+        return (
+          <span className="pc-fig">{rs2(boxed(r) ? e.commission_fcl : (e.purchase_box * (Number(r.commission_pct) || 0)) / 100)}
+            <i className="pc-est">{r.commission_pct ? `${num(r.commission_pct, 1)}%` : "none"}</i></span>
+        );
+      } },
+    { key: "ctotal", label: "Container total ₹", align: "r", strong: true, hint: "03 — container base + transport + other charges + commission.",
+      render: (r) => (boxed(r) ? fig(work(r).est.container_total) : faint) },
+    { key: "costbox", label: "Cost / box ₹", align: "r", hint: "04 — container total ÷ boxes per container.",
+      render: (r) => fig(work(r).est.cost_box) },
+    { key: "cost", label: "Exact cost / pc ₹", align: "r", strong: true, hint: "05 — cost / box ÷ pieces per box. Per 100 beneath for an item sold by the hundred.",
+      render: (r) => {
+        const c = work(r).est.cost;
+        return <span className="pc-fig">{rs4(c)}{r.fob_mode === "100" && <i className="pc-est">{rs2(c * 100)} per 100</i>}</span>;
+      } },
+    { key: "margin", label: "Margin %", align: "r", hint: "The profit wanted on top of the exact cost — the last one used for this buyer is over the box.", render: (r) => {
       const d = draft[r.item_id];
       return (
         <OldNew old={<>last <b>{r.margin_pct == null ? "—" : `${num(r.margin_pct, 1)}%`}</b></>} width={72} placeholder="%" disabled={!canEdit}
@@ -618,21 +673,48 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
           onChange={(v) => set(r.item_id, "margin", v)} />
       );
     } },
-    { key: "calc", label: "Calculated FOB $", align: "r", render: (r) => (
-      <span><span className="pc-calc">${num(work(r).calcFob, 4)}</span>{basisTag(r.fob_mode)}</span>) },
-    { key: "fob", label: "Final FOB $", align: "r", render: (r) => (
-      <OldNew old={<>now <b>${num(r.unit_fob100, 4)}</b> <i>{r.fob_own ? "this buyer" : "supplier's"}</i></>} width={84}
-        placeholder="0.00" disabled={!canEdit} value={draft[r.item_id]?.fob ?? ""}
-        changed={change(r)?.unit_fob100 != null} onChange={(v) => set(r.item_id, "fob", twoDp(v))} />) },
-    { key: "salediff", w: 92, label: "Sale diff %", align: "r", render: (r) => {
-      const { saleDiff } = work(r);
-      return saleDiff == null ? <span style={{ color: "var(--faint)" }}>—</span>
-        : <Pill tone={saleDiff >= 0 ? "green" : "amber"}>{pctTxt(saleDiff, 2)}</Pill>;
-    } },
-    { key: "actual", w: 96, label: "Actual profit %", align: "r", render: (r) => {
-      const a = work(r).est.actual_pct;
-      return <Pill tone={toneOf(a)}>{pctTxt(a)}</Pill>;
-    } },
+    { key: "sell", label: "Selling price ₹", align: "r", hint: "06 — exact cost × ( 1 + margin % ), in the item's FOB basis.",
+      render: (r) => { const w = work(r); return <span className="pc-fig">{rsIn(w.selling, w.fm)}{basisTag(w.fm)}</span>; } },
+    { key: "calc", label: "Calculated FOB $", align: "r", hint: "07 — selling price ÷ quoted exchange rate, in the item's FOB basis. Click it to take it as the final FOB.",
+      render: (r) => {
+        const w = work(r);
+        return (
+          <span>
+            {canEdit
+              ? <button type="button" className="pc-calc pc-take" title="Use this as the final FOB (four places)" onClick={() => takeCalc(r)}>${num(w.calcFob, 4)}</button>
+              : <span className="pc-calc">${num(w.calcFob, 4)}</span>}
+            {basisTag(w.fm)}
+          </span>
+        );
+      } },
+    { key: "fob", label: "Final FOB $", align: "r", hint: "08 — typed, up to four places, in the item's FOB basis. The FOB in force is over the box.",
+      render: (r) => (
+        <OldNew old={<>now <b>${num(r.unit_fob100, 4)}</b> <i>{basisLabel(r.fob_mode)} · {r.fob_own ? "this buyer" : "supplier's"}</i></>} width={100}
+          placeholder="0.0000" disabled={!canEdit} value={draft[r.item_id]?.fob ?? ""}
+          changed={change(r)?.unit_fob100 != null} onChange={(v) => set(r.item_id, "fob", fourDp(v))} />) },
+    { key: "salediff", w: 104, label: "Sale diff $", align: "r", hint: "09 — final FOB − the FOB in force, in the item's FOB basis; in % beneath.",
+      render: (r) => {
+        const w = work(r);
+        if (w.saleAmt == null) return faint;
+        return (
+          <span>
+            <Pill tone={w.saleAmt >= 0 ? "green" : "amber"}>{signedTxt(w.saleAmt, "$")}</Pill>
+            <i className="pc-est">{w.saleDiff == null ? basisLabel(w.fm) : `${pctTxt(w.saleDiff, 2)} · ${basisLabel(w.fm)}`}</i>
+          </span>
+        );
+      } },
+    { key: "actual", w: 112, label: "Actual profit ₹", align: "r",
+      hint: "10 — final FOB × current exchange rate − exact cost, in the item's FOB basis; in % of the cost beneath. Until a final FOB is typed, worked at the FOB in force.",
+      render: (r) => {
+        const w = work(r);
+        if (w.actual == null) return faint;
+        return (
+          <span>
+            <Pill tone={toneOf(w.actual)}>{signedTxt(w.actual, "₹", w.fm === "100" ? 2 : 4)}</Pill>
+            <i className="pc-est">{pctTxt(w.est.actual_pct)} · {basisLabel(w.fm)}</i>
+          </span>
+        );
+      } },
     { key: "h", w: 52, label: "", render: (r) => (
       <span className="row" style={{ gap: 2 }}>
         <IconBtn bare icon={History} size={15} title="Price history" onClick={() => setHist(r)} />
@@ -649,24 +731,33 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
     { h: "Item code", key: "icode", f: (r) => r.code || "" },
     { h: "Supplier", key: "supplier", f: (r) => sups[r.supplier_id]?.name || "" },
     { h: "Purchase basis", key: "vm", f: (r) => basisLabel(r.value_mode) },
-    { h: "Current purchase ₹", key: "old", t: "inr", v: (r) => r.unit_value },
-    { h: "New purchase ₹", key: "new", t: "inr", v: (r) => work(r).uv },
+    { h: "Current purchase ₹", key: "old", t: "inr4", v: (r) => r.unit_value },
+    { h: "New purchase ₹", key: "new", t: "inr4", v: (r) => work(r).uv },
     { h: "Difference %", key: "diff", t: "num1", v: (r) => work(r).diff ?? 0 },
-    { h: "Barcode / pc ₹", key: "bc", t: "usd4", f: (r) => num(work(r).est.barcode, 4), v: (r) => work(r).est.barcode },
-    { h: "Carton / pc ₹", key: "ct", t: "num3", v: (r) => work(r).est.carton },
-    { h: "Transport / pc ₹", key: "tr", t: "num3", v: (r) => work(r).est.transport },
-    { h: "Commission / pc ₹", key: "cm", t: "num3", v: (r) => work(r).est.commission },
-    { h: "Other / pc ₹", key: "ot", t: "num3", v: (r) => work(r).est.other },
-    { h: "Cost / pc ₹", key: "cost", t: "num3", v: (r) => work(r).est.cost },
+    { h: "Pcs / box", key: "pcs", t: "int", v: (r) => Number(r.packing) || 0 },
+    { h: "Purchase / box ₹", key: "pbox", t: "inr", v: (r) => work(r).est.purchase_box },
+    { h: "Barcode / box ₹", key: "bbox", t: "inr", v: (r) => work(r).est.barcode_box },
+    { h: "Carton / box ₹", key: "cbox", t: "inr", v: (r) => work(r).est.carton_box },
+    { h: "01 Base cost / box ₹", key: "base", t: "inr", v: (r) => work(r).est.base_box },
+    { h: "Boxes / container", key: "bpc", t: "int", v: (r) => Number(r.boxes_per_container) || 0 },
+    { h: "02 Container base ₹", key: "cbase", t: "inr", v: (r) => work(r).est.container_base },
+    { h: "Transport ₹", key: "freight", t: "inr", v: (r) => work(r).est.freight },
+    { h: "Other charges ₹", key: "otherc", t: "inr", v: (r) => work(r).est.other_fcl },
+    { h: "Commission %", key: "cpct", t: "num1", v: (r) => Number(r.commission_pct) || 0 },
+    { h: "Commission ₹", key: "cm", t: "inr", v: (r) => work(r).est.commission_fcl },
+    { h: "03 Container total ₹", key: "ctotal", t: "inr", v: (r) => work(r).est.container_total },
+    { h: "04 Cost / box ₹", key: "costbox", t: "inr", v: (r) => work(r).est.cost_box },
+    { h: "05 Exact cost / pc ₹", key: "cost", t: "inr4", v: (r) => work(r).est.cost },
     { h: "Margin %", key: "m", t: "num1", v: (r) => work(r).margin ?? 0 },
     { h: "FOB basis", key: "fm", f: (r) => basisLabel(r.fob_mode) },
-    { h: "Calculated FOB $", key: "calc", t: "usd4", v: (r) => work(r).calcFob },
-    { h: "Final FOB $", key: "fob", t: "usd", v: (r) => work(r).fob },
-    // V-7.12.0: the sale against the FOB in force.
+    { h: "06 Selling price ₹", key: "sell", t: "inr4", v: (r) => work(r).selling },
+    { h: "07 Calculated FOB $", key: "calc", t: "usd4", v: (r) => work(r).calcFob },
     { h: "Old FOB $", key: "oldfob", t: "usd4", v: (r) => Number(r.unit_fob100) || 0 },
-    { h: "New FOB $", key: "newfob", t: "usd4", v: (r) => work(r).fob },
+    { h: "08 Final FOB $", key: "fob", t: "usd4", v: (r) => work(r).fob },
+    { h: "09 Sale diff $", key: "saleamt", t: "usd4", v: (r) => work(r).fob - (Number(r.unit_fob100) || 0) },
     { h: "Sale diff %", key: "salediff", t: "num", v: (r) => pctChange(r.unit_fob100, work(r).fob) ?? 0 },
-    { h: "Actual profit %", key: "act", t: "num1", v: (r) => work(r).est.actual_pct ?? 0 },
+    { h: "10 Actual profit ₹", key: "act", t: "inr4", v: (r) => work(r).actual ?? 0 },
+    { h: "Actual profit %", key: "actp", t: "num1", v: (r) => work(r).est.actual_pct ?? 0 },
   ];
   const title = `Price list — ${bname} · ${supName}`;
   const opts = {
@@ -692,10 +783,10 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
               <Input className="input-sm" style={{ width: 220 }} value={yourRef} maxLength={300}
                 onChange={(e) => setYourRef(e.target.value)} placeholder="e.g. Your E-mail Dt 06.02.2023" aria-label="Your Ref" />
             </Field>
-            <Field label="Profit margin" hint="Added on top of the estimated cost">
+            <Field label="Profit margin" hint="%, added on top of the exact cost — typed once here and applied to every item the filter shows. Each row's own Margin % can still be changed after.">
               <span className="row" style={{ gap: 6 }}>
-                <NumberInput decimal className="input-sm num-in" style={{ width: 70 }} value={marginAll} onChange={setMarginAll} placeholder="%" aria-label="Margin % for every item shown" />
-                <Percent size={14} style={{ color: "var(--faint)" }} />
+                <NumberInput decimal className="input-sm num-in" style={{ width: 70 }} value={marginAll} onChange={setMarginAll} placeholder="0" aria-label="Margin % for every item shown" />
+                <Percent size={14} style={{ color: "var(--faint)" }} aria-hidden />
                 <Btn size="sm" variant="ghost" disabled={figure(marginAll) == null || !shown.length} onClick={applyMargin}>
                   Apply to {shown.length} item{shown.length === 1 ? "" : "s"}
                 </Btn>
@@ -733,7 +824,7 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
       )}
       <Card>
         <CardHead icon={Calculator} title={`${bname || "Buyer"} · ${shown.length} item${shown.length === 1 ? "" : "s"}`}
-          hint="Per piece, ₹ · FOB in each item's own basis.">
+          hint="Worked box by box, then by the container, then a piece (steps 01–10, the ? beside). Box and container figures in ₹; the selling price, FOBs, sale difference and actual profit in each item's FOB basis — per pc or per 100, as set on the item.">
           <FormulaHelp title="How is a price costed?" rows={PRICE_FORMULAS} />
           <DownloadMenu name="price list" disabled={!shown.length}
             onExcel={() => downloadGridExcel(file, "Price list", exportCols, shown, opts)}

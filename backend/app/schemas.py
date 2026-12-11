@@ -1,4 +1,5 @@
 """Pydantic request/response schemas."""
+import math
 import re
 from datetime import date as _date, datetime
 from typing import Annotated, Literal, Optional, Any
@@ -960,14 +961,21 @@ class InvoiceCostIn(BaseModel):
 
 class UnifiedPriceIn(BaseModel):
     """One row of the unified price list: a new purchase price (₹, in the
-    item's purchase basis), a final FOB ($, in its FOB basis, two places) and
-    the margin it was costed at — any of the three."""
+    item's purchase basis), a final FOB ($, in its FOB basis, up to four
+    places — V-7.15.0) and the margin it was costed at — any of the three."""
     item_id: str = Field(max_length=64)
     unit_value: Optional[Rate] = None
     unit_fob100: Optional[Rate] = None
     margin_pct: Optional[Annotated[float, Field(ge=-100, le=10_000)]] = None
     # True takes the item's stored margin away.
     clear_margin: bool = False
+
+    @field_validator("unit_value", "unit_fob100")
+    @classmethod
+    def _four_places(cls, v):
+        # The list types both to four places at most; a longer figure sent
+        # straight to the API is rounded half up, as the screen would.
+        return None if v is None else math.floor(v * 10_000 + 0.5 + 1e-9) / 10_000
 
 
 class UnifiedPricesIn(BaseModel):

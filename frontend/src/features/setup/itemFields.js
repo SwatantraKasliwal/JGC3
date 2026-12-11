@@ -1,5 +1,11 @@
 import { UNIT_MODES, STICKER_RULES, UOMS } from "../../lib/constants.js";
 
+/* "per pc" / "per 100" after a price's label, so the box says which basis
+   the figure in it is in (V-7.15.0). A label may be a function of the form as
+   it stands — RecordModal and the add drawer both call it with the draft. */
+export const basisWord = (mode) => (mode === "100" ? "per 100" : mode === "custom" ? "custom" : "per pc");
+export const fieldLabel = (s, f) => (typeof s.label === "function" ? s.label(f || {}) : s.label);
+
 /* One description of an item's fields, shared by the add drawer and the edit
    modal so the two can never fall out of step. */
 export const itemSections = (supOpts) => [
@@ -30,7 +36,7 @@ export const itemSections = (supOpts) => [
       { key: "net_per_box", label: "Nett weight / box (kg)", type: "number", step: "0.001" },
       { key: "gross_per_box", label: "Gross weight / box (kg)", type: "number", step: "0.001" },
       { key: "boxes_per_container", label: "Boxes per container", type: "number", step: "1",
-        hint: "Standard container capacity — Kiran, VP and Hansa items 500; Oswin's to follow. Times the pieces per box, the price list spreads a container's transport and other charges over it. Blank (0) works it out from the volume." },
+        hint: "Standard container capacity — Kiran, VP and Hansa items 500; Oswin's item by item, off their Boxes per Container sheet (a new Oswin item takes its figure from it by GD code). The price list costs a container at this many boxes and spreads its freight and other charges over them. Blank (0) works it out from the volume." },
     ],
   },
   {
@@ -53,9 +59,11 @@ export const itemSections = (supOpts) => [
     fields: [
       { key: "hsn", label: "HSN code" },
       { key: "value_mode", label: "Purchase basis", type: "select", options: UNIT_MODES, allowEmpty: false },
-      { key: "unit_value", label: "Purchase price (₹)", type: "number", step: "0.01" },
+      { key: "unit_value", label: (f) => `Purchase price ₹ ${basisWord(f?.value_mode)}`, type: "number", step: "0.0001",
+        hint: "Typed in the Purchase basis beside it — per piece, or per 100 pieces for a supplier who quotes by the hundred (VP, Hansa, Kiran). Up to four places. The price list and the orders work it out a piece at a time." },
       { key: "fob_mode", label: "FOB basis", type: "select", options: UNIT_MODES, allowEmpty: false },
-      { key: "unit_fob100", label: "FOB price ($)", type: "number", step: "0.0001" },
+      { key: "unit_fob100", label: (f) => `FOB price $ ${basisWord(f?.fob_mode)}`, type: "number", step: "0.0001",
+        hint: "Typed in the FOB basis beside it — per piece or per 100 pieces. Up to four places." },
       { key: "source_sheet", label: "Source sheet", hint: "Where in Masters.xlsx this row came from" },
     ],
   },

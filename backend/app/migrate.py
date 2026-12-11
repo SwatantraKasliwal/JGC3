@@ -304,6 +304,43 @@ def _backfill_product_groups(conn) -> int:
     return done
 
 
+from .calc import is_oswin, oswin_boxes  # noqa: E402  (V-7.15.0)
+
+
+def _backfill_oswin_boxes(conn) -> int:
+    """Every Oswin item takes its boxes per container off the client's sheet
+    (Docs/Oswin Boxes per Container.xlsx → app/data/oswin_boxes.json), once
+    (V-7.15.0) — found by GD code, else by item code. The sheet is the
+    figure: an item it names is set to it, whatever it held (Oswin's items
+    had none — the box's volume stood in). Items the sheet does not name (the
+    plain pipes, the black tubing) are left as they are. One statement, so a
+    hosted database is not asked a hundred times."""
+    key = "migr_v7150_oswin_boxes"
+    if _done(conn, key):
+        return 0
+    if conn.execute(text("SELECT 1 FROM items LIMIT 1")).first() is None:
+        return 0                     # an empty master — the import gives it
+    sids = [sid for sid, code, name in conn.execute(text("SELECT id, code, name FROM suppliers")).all()
+            if is_oswin(f"{code or ''} {name or ''}")]
+    moves = []
+    for sid in sids:
+        for iid, gd, code, have in conn.execute(text(
+                "SELECT id, gd, code, boxes_per_container FROM items WHERE supplier_id = :s"), {"s": sid}).all():
+            n = oswin_boxes(gd, code)
+            if n and n != (have or 0):
+                moves.append((iid, n))
+    if moves:
+        params, whens = {}, []
+        for k, (iid, n) in enumerate(moves):
+            params[f"i{k}"], params[f"n{k}"] = iid, n
+            whens.append(f"WHEN :i{k} THEN :n{k}")
+        ids = ", ".join(f":i{k}" for k in range(len(moves)))
+        conn.execute(text(f"UPDATE items SET boxes_per_container = CASE id {' '.join(whens)} END "
+                          f"WHERE id IN ({ids})"), params)
+    _mark_done(conn, key)
+    return len(moves)
+
+
 def run_migrations() -> list[str]:
     """Add every model column the database is missing. Returns what it did."""
     applied: list[str] = []
@@ -360,6 +397,9 @@ def run_migrations() -> list[str]:
                 grouped = _backfill_product_groups(conn)
                 if grouped:
                     applied.append(f"items.product_group×{grouped}")
+                oswin = _backfill_oswin_boxes(conn)
+                if oswin:
+                    applied.append(f"items.boxes_per_container(Oswin)×{oswin}")
 
     if applied:
         log.info("schema migration added: %s", ", ".join(applied))
