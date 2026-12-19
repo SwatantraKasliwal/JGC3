@@ -371,7 +371,7 @@ test("the papers offered follow the mode", () => {
 });
 
 test("the LUT's own letters are offered only for an invoice under LUT (V-7.16.0)", () => {
-  assert.deepEqual(LUT_ONLY_DOCS, ["8B", "8C", "30A"]);
+  assert.deepEqual(LUT_ONLY_DOCS, ["8A", "8B", "8C", "30A"]);
   LUT_ONLY_DOCS.forEach((no) => {
     assert.equal(docForLut(no, { lut: true }), true, no);
     assert.equal(docForLut(no, { lut: "Yes" }), true, no);
@@ -380,7 +380,7 @@ test("the LUT's own letters are offered only for an invoice under LUT (V-7.16.0)
     assert.equal(docForLut(no, undefined), false, no);
   });
   // The purchase order, the bank's letter and the rest go either way.
-  ["8A", "40A", "8", "18", "12"].forEach((no) => assert.equal(docForLut(no, {}), true, no));
+  ["40A", "8", "18", "12"].forEach((no) => assert.equal(docForLut(no, {}), true, no));
   assert.equal(lutYes(true), true);
   assert.equal(lutYes(false), false);
 });
@@ -1404,4 +1404,98 @@ test("7.15.0: the item form names a price's basis", () => {
   assert.equal(basisWord(undefined), "per pc");
   assert.equal(fieldLabel({ label: (f) => `Purchase price ₹ ${basisWord(f.value_mode)}` }, { value_mode: "100" }), "Purchase price ₹ per 100");
   assert.equal(fieldLabel({ label: "Code *" }, {}), "Code *");
+});
+
+/* ---- V-7.17.0: purchase order under LUT only, container size, the CWD's ring --- */
+import { CONTAINER_SIZES, containerSize, isLcl } from "../src/lib/modes.js";
+import { chaBoxNote, vgmBox, cwdRing } from "../src/lib/docs/common.js";
+import { DOC_META as META_717, DOC_GROUPS as GROUPS_717 } from "../src/lib/docs/index.js";
+
+test("the purchase order is held back with the GST letters for an invoice not under LUT (V-7.17.0)", () => {
+  assert.equal(docForLut("8A", {}), false);
+  assert.equal(docForLut("8A", { lut: false }), false);
+  assert.equal(docForLut("8A", { lut: true }), true);
+  // It is still the Suppliers' Reports' paper, after Purchase.
+  const sup = GROUPS_717.find((g) => g.k === "SUP").docs;
+  assert.equal(sup.indexOf("8A"), sup.indexOf("8") + 1);
+});
+
+test("container size: 20, 40, 40 HC or LCL, and 20 feet where none was chosen (V-7.17.0)", () => {
+  assert.deepEqual(CONTAINER_SIZES.map((c) => c.k), ["20", "40", "40HC", "LCL"]);
+  assert.equal(containerSize({}), "20");
+  assert.equal(containerSize(undefined), "20");
+  assert.equal(containerSize({ containerSize: "nonsense" }), "20");
+  assert.equal(containerSize({ containerSize: "40" }), "40");
+  assert.equal(containerSize({ containerSize: "40 hc" }), "40HC");
+  assert.equal(containerSize({ containerSize: "lcl" }), "LCL");
+  assert.equal(isLcl({ containerSize: "LCL" }), true);
+  assert.equal(isLcl({}), false);
+});
+
+test("the letter to the CHA names the box, and drops 'nominated' for LCL (V-7.17.0)", () => {
+  assert.equal(chaBoxNote({}), "1. This is a nominated 1 x 20' FCL shipment");
+  assert.equal(chaBoxNote({ containerSize: "20" }), "1. This is a nominated 1 x 20' FCL shipment");
+  assert.equal(chaBoxNote({ containerSize: "40" }), "1. This is a nominated 1 x 40' FCL shipment");
+  assert.equal(chaBoxNote({ containerSize: "40HC" }), "1. This is a nominated 1 x 40' HC FCL shipment");
+  assert.equal(chaBoxNote({ containerSize: "LCL" }), "1. This is an LCL shipment");
+});
+
+test("the VGM's item 7 and the CWD's container type follow the size (V-7.17.0)", () => {
+  assert.equal(vgmBox({}), "1x20’FCL");
+  assert.equal(vgmBox({ containerSize: "40" }), "1x40’FCL");
+  assert.equal(vgmBox({ containerSize: "40HC" }), "1x40’HC FCL");
+  assert.equal(vgmBox({ containerSize: "LCL" }), "LCL");
+  assert.equal(cwdRing({}).box, "20ft");
+  assert.equal(cwdRing({ containerSize: "40" }).box, "40ft");
+  assert.equal(cwdRing({ containerSize: "40HC" }).box, "40HC");
+  assert.equal(cwdRing({ containerSize: "LCL" }).box, null);
+  // The cargo is always General, the status Full, the method the third.
+  assert.deepEqual({ ...cwdRing({ containerSize: "40" }), box: undefined }, { status: "Full", cargo: "General", box: undefined, method: 3 });
+});
+
+test("the CWD is listed by its full name (V-7.17.0)", () => {
+  assert.equal(META_717["34"], "Container Weight Declaration");
+});
+
+test("a ring in a Word document is an unfilled oval behind the text, placed from the cell (V-7.17.0)", async () => {
+  const files = await sound(buildDOCX({ blocks: [{ kind: "tbl", grid: [1500, 1500], borders: "box", rows: [[
+    { runs: [{ oval: { w: 60, h: 16, x: 2.5 } }, { text: "20ft" }], align: "center" }, { text: "40ft" },
+  ]] }] }));
+  const xml = files["word/document.xml"].toString("utf8");
+  assert.match(xml, /xmlns:v="urn:schemas-microsoft-com:vml"/);
+  assert.equal((xml.match(/<v:oval /g) || []).length, 1);
+  assert.match(xml, /filled="f"/);
+  assert.match(xml, /margin-left:2\.5pt;margin-top:0;width:60pt;height:16pt;z-index:-/);
+  assert.match(xml, /mso-position-horizontal-relative:text/);
+  // The word itself is not bold, nor bracketed.
+  assert.doesNotMatch(xml, /\( 20ft \)/);
+  assert.doesNotMatch(xml.split("20ft")[0].split("<w:tc>").pop(), /<w:b\/>/);
+});
+
+/* ---- V-7.17.0: delivery month, and a fixed print scale that fits the paper --- */
+import { deliveryMonthOf } from "../src/lib/docs/common.js";
+import { printScale } from "../src/lib/xlsx.js";
+
+test("the proforma's delivery month is the month the invoice is raised in (V-7.17.0)", () => {
+  assert.equal(deliveryMonthOf("2026-12-21"), "DECEMBER 2026");
+  assert.equal(deliveryMonthOf("2026-12-20"), "DECEMBER 2026");
+  assert.equal(deliveryMonthOf("2026-12-31"), "DECEMBER 2026");
+  assert.equal(deliveryMonthOf("2027-01-02"), "JANUARY 2027");
+  assert.equal(deliveryMonthOf(""), "");
+});
+
+test("a sheet printed at a fixed scale is made to fit across the paper (V-7.17.0)", () => {
+  // The packing list's columns at its book's 86 %: too wide measured in Calibri…
+  const pl = { widths: [11.83, 9.33, 9.33, 36.5, 12.66, 9.33, 9.16, 12.33, 12.33], rows: [],
+    page: { paper: 9, orientation: "portrait", scale: 86, margins: { left: 0.393701, right: 0.393701 } } };
+  const s = printScale(pl, "base");
+  assert.ok(s < 86 && s >= 75, String(s));
+  // …and just right in the Times New Roman their book measures in.
+  assert.equal(printScale(pl, "normTnr"), 86);
+  // A sheet that fits keeps its scale; one fitted to the page is the reader's to size.
+  assert.equal(printScale({ widths: [10, 10], rows: [], page: { scale: 90 } }), 90);
+  assert.equal(printScale({ ...pl, page: { ...pl.page, fit: true } }), 86);
+  assert.equal(printScale({ widths: [10], rows: [] }), undefined);
+  // A hidden column takes no room.
+  assert.equal(printScale({ ...pl, hiddenCols: [3] }, "base"), 86);
 });

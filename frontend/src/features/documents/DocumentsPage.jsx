@@ -452,7 +452,7 @@ export default function DocumentsPage({ group }) {
         {!poMode && inv && !invLut && !q && catalogue.some((g) => g.docs.some((no) => LUT_ONLY_DOCS.includes(no))) && (
           <div style={{ marginTop: 12 }}>
             <Note tone="teal" icon={InfoIcon}>
-              {inv.invoice_no} is not exported under LUT, so the GST declaration and the GST documents are not listed.
+              {inv.invoice_no} is not exported under LUT, so the purchase order, the GST declaration and the GST documents are not listed.
               Choose <b>Export under LUT</b> on Shipment → Record packing (or Edit invoice) to raise them.
             </Note>
           </div>

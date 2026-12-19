@@ -142,13 +142,34 @@ export const ANY_MODE_DOCS = ["35"];
    packing and corrected on Edit invoice (V-7.16.0). */
 export const lutYes = (v) => v === true || /^(y|yes|true|1)$/i.test(String(v ?? "").trim());
 
+/* The container the goods go in (V-7.17.0) — `ship.containerSize`, chosen on
+   record packing and corrected in step 2 of the 3-step shipment. A shipment
+   saved before it was asked goes in a 20-foot box, as every paper printed
+   then. LCL is cargo too small for a box of its own, shared with others'.
+
+   It is read by the letter to the CHA ("a nominated 1 x 20' FCL shipment"),
+   the VGM (item 7, the container size) and the container weight declaration
+   (the container type ringed). */
+export const CONTAINER_SIZES = [
+  { k: "20", label: "20 feet" },
+  { k: "40", label: "40 feet" },
+  { k: "40HC", label: "40 HC (High Cube)" },
+  { k: "LCL", label: "LCL cargo" },
+];
+export const containerSize = (ship) => {
+  const v = String(ship?.containerSize ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  return CONTAINER_SIZES.some((c) => c.k === v) ? v : "20";
+};
+export const isLcl = (ship) => containerSize(ship) === "LCL";
+
 /* The letters only an export under LUT has (V-7.16.0): the GST declaration
    and the GST documents to each factory, and the second lot after sailing.
    They are offered for an invoice packed under LUT and for no other — the
    declaration claims the concessional rate, which an IGST-paid shipment does
-   not. The purchase order (8A) and the bank's request letter (40A) go with
-   either. */
-export const LUT_ONLY_DOCS = ["8B", "8C", "30A"];
+   not. The purchase order (8A) is raised only for the declaration to cite, so
+   it is held back with them (V-7.17.0). The bank's request letter (40A) goes
+   with either. */
+export const LUT_ONLY_DOCS = ["8A", "8B", "8C", "30A"];
 export const docForLut = (no, ship) => !LUT_ONLY_DOCS.includes(String(no)) || lutYes(ship?.lut);
 
 /* The papers of an export under LUT and the bank's request letter (V-7.14.0)

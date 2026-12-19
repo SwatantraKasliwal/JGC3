@@ -14,7 +14,10 @@ import { useDebounced } from "../../lib/useDebounced.js";
 import { transportsFor } from "../../lib/transports.js";
 import { sortBySequence, blockOf, blockHeads } from "../../lib/sequence.js";
 import { fillOldest, forget as forgetPicks, leftAfter, pickForAll, placement, toPins, togglePick, typeCell } from "../../lib/poAlloc.js";
-import ShipTermsFields, { LutField, ModePicker } from "../shipments/ShipTermsFields.jsx";
+import {
+  BankField, BookingField, CartingField, ContainerSizeField, LutField, ModePicker, PaymentField, PortFields,
+  ProformaDateField, ProformaNoField, TermsField,
+} from "../shipments/ShipTermsFields.jsx";
 import { shipMode } from "../../lib/modes.js";
 import { PoForAll, PoFrom, PoPicker } from "./PoPicker.jsx";
 import { useTransportLoader } from "../../lib/loaderMode.js";
@@ -50,6 +53,7 @@ export default function RecordPackingDrawer({ onClose }) {
   /* The shipment's terms, known when the goods are packed — they are written
      to the invoice's shipment details, where they can still be changed. */
   const [ship, setShip] = useState({});
+  const setShipPart = (patch) => setShip((p) => ({ ...p, ...patch }));
   // The mode picked below turns the loading picture with it.
   useTransportLoader(shipMode(ship));
   /* FIFO, or the orders chosen for each item (lib/poAlloc.js). */
@@ -307,7 +311,10 @@ export default function RecordPackingDrawer({ onClose }) {
       </>}>
       <div className="stack">
         <section>
-          <Step n="1" title="Which invoice are these boxes going on?" hint="One invoice can carry boxes from several suppliers. Set the RBI rate and the carton serial start here." />
+          <Step n="1" title="Which invoice are these boxes going on?" hint="One invoice can carry boxes from several suppliers. Set the exchange rate and the carton serial start here." />
+          {/* Laid out in the order the office reads them (V-7.17.0): the
+              invoice, then how the goods go, then the terms and the box —
+              three across, so each row reads left to right. */}
           <div className="grid-3">
             <Field label="Buyer">
               <Select value={buyerId} onChange={(e) => setBuyerId(e.target.value)}>
@@ -316,34 +323,42 @@ export default function RecordPackingDrawer({ onClose }) {
               </Select>
             </Field>
             <Field label="Invoice number"><Input value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} placeholder="JG/26-27/6003" /></Field>
-            <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-            <Field label="RBI rate ₹/$" hint="The Reserve Bank reference rate on the packing date — captured here, not at order entry.">
-              <NumberInput className="rate" decimal value={rbi} onChange={setRbi} placeholder="e.g. 87.25" />
-            </Field>
-            <Field label="Serial (carton) start" hint="The first carton number. Each line takes the next block of numbers in the item order (Setup → Additional settings → Groups & order), so ranges never overlap. Once allotted, a line keeps its numbers: removing an item later leaves its numbers unused instead of shifting the rest.">
-              <NumberInput value={serialStart} onChange={setSerialStart} placeholder="e.g. 2001" />
-            </Field>
-          </div>
-          <div className="grid-3" style={{ marginTop: 12 }}>
-            {/* The mode decides which ports and terms are offered beside it. */}
-            <ModePicker value={shipMode(ship)} onChange={(mode) => setShip((p) => ({ ...p, mode }))} />
-            {/* The proforma and the shipping mark are known when the goods are
-                packed, so they are given here (V-7.12.0) — every paper reads
-                them off the invoice; Edit changes them later. */}
-            <ShipTermsFields ship={ship} onSet={(patch) => setShip((p) => ({ ...p, ...patch }))} buyer={buyer} show={{ proforma: true }} />
-            <Field label="Shipping mark" hint="Just the mark — the papers add NOS and the carton numbers. Left empty, no mark is printed.">
-              <Input value={ship.marks || ""} onChange={(e) => setShip((p) => ({ ...p, marks: e.target.value }))} placeholder="e.g. GDW" />
-            </Field>
+            <Field label="Invoice date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Invoice date" /></Field>
             {/* Export under LUT (V-7.14.0) is settled when the goods are
                 packed, so it is chosen here (V-7.16.0), no longer on the
                 pre-shipment details; Edit invoice changes it later. */}
             <LutField value={ship.lut} onChange={(lut) => setShip((p) => ({ ...p, lut }))} />
+            {/* The proforma and the shipping mark are known when the goods are
+                packed, so they are given here (V-7.12.0) — every paper reads
+                them off the invoice; Edit changes them later. */}
+            <ProformaNoField ship={ship} onSet={setShipPart} />
+            <ProformaDateField ship={ship} onSet={setShipPart} />
+            {/* The mode decides which ports and terms are offered after it. */}
+            <ModePicker value={shipMode(ship)} onChange={(mode) => setShip((p) => ({ ...p, mode }))} />
+            <PortFields ship={ship} onSet={setShipPart} buyer={buyer} />
             <Field label="Deduct boxes from" hint="FIFO clears the oldest open order first. Custom PO lets you choose, for each item, the order its boxes come off.">
               <Select value={allocation} onChange={(e) => setAllocation(e.target.value)} aria-label="Deduct boxes from">
                 <option value="fifo">FIFO — oldest order first</option>
                 <option value="custom">Custom PO</option>
               </Select>
             </Field>
+            <Field label="Shipping mark" hint="Just the mark — the papers add NOS and the carton numbers. Left empty, no mark is printed.">
+              <Input value={ship.marks || ""} onChange={(e) => setShip((p) => ({ ...p, marks: e.target.value }))} placeholder="e.g. GDW" />
+            </Field>
+            <Field label="Serial (carton) start" hint="The first carton number. Each line takes the next block of numbers in the item order (Setup → Additional settings → Groups & order), so ranges never overlap. Once allotted, a line keeps its numbers: removing an item later leaves its numbers unused instead of shifting the rest.">
+              <NumberInput value={serialStart} onChange={setSerialStart} placeholder="e.g. 2001" />
+            </Field>
+            <TermsField ship={ship} onSet={setShipPart} />
+            <PaymentField ship={ship} onSet={setShipPart} />
+            <BankField ship={ship} onSet={setShipPart} />
+            {/* 20 feet, 40 feet, 40 HC or LCL (V-7.17.0) — the letter to the
+                CHA, the VGM and the CWD say what is chosen. */}
+            <ContainerSizeField ship={ship} onSet={setShipPart} />
+            <Field label="Exchange rate (RBI) ₹/$" hint="The Reserve Bank reference rate on the packing date — captured here, not at order entry.">
+              <NumberInput className="rate" decimal value={rbi} onChange={setRbi} placeholder="e.g. 87.25" />
+            </Field>
+            <CartingField ship={ship} onSet={setShipPart} />
+            <BookingField ship={ship} onSet={setShipPart} />
           </div>
         </section>
 

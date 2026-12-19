@@ -15,7 +15,7 @@ import { ADDR_ASPECT, HEAD27_ASPECT, HEAD27_SRC, LOGO_SRC, SIGN_ASPECT, SIGN_SRC
 import { colLetter, fontCss } from "../xlsx.js";
 import { calibriLines, calibriRunLines } from "../calibri.js";
 import { boreMm } from "../sequence.js";
-import { shipMode, flightLegs, lutYes } from "../modes.js";
+import { shipMode, flightLegs, lutYes, containerSize } from "../modes.js";
 import { cleanPack, fromOrders, packKind } from "../packaging.js";
 import { groupFamily } from "../productGroups.js";
 import { roundGross, roundsGross } from "../weights.js";
@@ -2860,18 +2860,16 @@ export const FOOT_PT = 11;
    space their stamp and signature go in. */
 export const forLine = (b) => `FOR ${b.name || ""}${b.brand ? ` T/A ${b.brand}` : ""}`.toUpperCase();
 
-/* The month the goods are due — their form names it, in capitals. */
-/* The month the proforma promises delivery in (V-7.13.0), from the proforma's
-   own date (else the invoice's): dated up to the 20th it is that month, after
-   the 20th the next — 20.12.2026 is DECEMBER 2026, 21.12.2026 JANUARY 2027. */
+/* The month the goods are due — their form names it, in capitals. It is the
+   month the invoice is raised in (V-7.17.0): 21.12.2026 is DECEMBER 2026.
+   (From V-7.13.0 it was the proforma's date, rolled to the next month after
+   the 20th.) */
 export function deliveryMonthOf(date) {
   const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(date || ""));
   if (!m) return "";
-  let y = Number(m[1]), mo = Number(m[2]) - 1;
-  if (Number(m[3]) > 20) { mo += 1; if (mo > 11) { mo = 0; y += 1; } }
-  return `${MONTHS[mo]} ${y}`;
+  return `${MONTHS[Number(m[2]) - 1]} ${Number(m[1])}`;
 }
-export const deliveryMonth = (ctx) => deliveryMonthOf(proformaDateOf(ctx));
+export const deliveryMonth = (ctx) => deliveryMonthOf(ctx.inv.date);
 
 /* What one line is priced at: per piece as quoted, or per hundred. */
 export const proformaRate = (r) => (fobModeOf(r.it) === "piece" ? r.fobPc : r.fobPc * 100);
@@ -4107,8 +4105,17 @@ export function madeIn(ctx) {
   return out.length < 2 ? out.join("") : `${out.slice(0, -1).join(", ")} & ${out.at(-1)}`;
 }
 
+/* What the shipment goes in, as the CHA is told it (V-7.17.0): a nominated
+   full box of the size chosen on record packing, or a share of one — LCL is
+   never a nominated box, so the word goes with it. */
+const CHA_BOX = { 20: "1 x 20' FCL", 40: "1 x 40' FCL", "40HC": "1 x 40' HC FCL" };
+export const chaBoxNote = (ship) => {
+  const size = containerSize(ship);
+  return size === "LCL" ? "1. This is an LCL shipment" : `1. This is a nominated ${CHA_BOX[size]} shipment`;
+};
+
 export const CHA_NOTES = (ctx) => [
-  "1. This is a nominated 1 x 20' FCL shipment",
+  chaBoxNote(ctx.inv.ship),
   "2. Freight Payable at Destination",
   `3. Goods manufactured in ${madeIn(ctx) || "Maharashtra"}`,
   `4. Goods will be carted on ${ddmm(ctx.inv.ship?.cartingDate || ctx.inv.date)}`,
@@ -4918,6 +4925,12 @@ export const VGM_MAX = "30480 Kgs per Container";
 /* Their form dates the weighing and the signature with slashes. */
 export const slashDate = (s) => ddmm(s).replace(/\./g, "/");
 
+/* Item 7, the container's size, as their form answers it — "1x20’FCL" for
+   the twenty-foot box every shipment went in until the size was asked
+   (V-7.17.0). */
+const VGM_BOX = { 20: "1x20’FCL", 40: "1x40’FCL", "40HC": "1x40’HC FCL", LCL: "LCL" };
+export const vgmBox = (ship) => VGM_BOX[containerSize(ship)];
+
 /* The fifteen particulars, as [serial, what is asked, what is answered]. A
    serial ending in a star is one the form marks mandatory. */
 export function vgm27Rows(ctx) {
@@ -4930,7 +4943,7 @@ export function vgm27Rows(ctx) {
       `${SIGNATORY} – Proprietor`],
     ["5*", "24 x 7 contact details of authorized official of shipper", E.tel || ""],
     ["6*", "Container No.", s.container || ""],
-    ["7*", "Container Size ( TEU/FEU/other) 20' or 40'", "1x20’FCL"],
+    ["7*", "Container Size ( TEU/FEU/other) 20' or 40'", vgmBox(s)],
     ["8*", "Maximum permissible weight of container as per the CSC plate", VGM_MAX],
     ["9*", "Weighbridge registration no. & Address of Weighbridge", VGM_BRIDGE.join("\n")],
     ["10*", "Weighing Method (Method-1 /Method-2)", "METHOD-2"],
@@ -5782,6 +5795,12 @@ export const CWD_STATUS = ["Full", "Empty"];
 export const CWD_CARGO = ["General", "Hazardous", "Oversize", "Reefer"];
 export const CWD_BOX = ["20ft", "40ft", "40HC", "Other"];
 export const CWD_RING = { status: "Full", cargo: "General", box: "20ft", method: 3 };
+/* The container type ringed is the size chosen on record packing (V-7.17.0).
+   LCL cargo has no box of its own to declare, so nothing is ringed — the
+   carrier marks it by hand. The cargo is always General: the office ships no
+   hazardous, oversize or reefer goods, and would ring one by hand if it did. */
+const CWD_BOX_OF = { 20: "20ft", 40: "40ft", "40HC": "40HC" };
+export const cwdRing = (ship) => ({ ...CWD_RING, box: CWD_BOX_OF[containerSize(ship)] || null });
 
 /* The ink their form marks its own instructions in — the "circle where
    applicable" notes and the one over the load box. */

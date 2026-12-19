@@ -338,8 +338,46 @@ const runProps = (key) => {
   return f.xml.replace(/^<font>/, "").replace(/<\/font>$/, "").replace(/<name /, "<rFont ");
 };
 
+/* ---- the printed width (V-7.17.0) -------------------------------------------
+   Excel measures a column in the width of a digit of the workbook's Normal
+   font: 7 pixels in Calibri and Arial, 6 in Times New Roman 10, which most of
+   the client's invoice books are set in. A sheet that copies one of those
+   books at the book's own print scale (86 % for the packing list) is wider in
+   a workbook measured in Calibri, and at that scale its last column runs off
+   the paper onto pages of its own — two pages printing as four. So a sheet
+   printed at a fixed scale that would come out wider than the paper is
+   printed just small enough to fit across it; one that fits keeps its scale. */
+const DIGIT_PX = { normTnr: 6 };
+const PAPER_IN = { 1: [8.5, 11], 9: [8.27, 11.69] };     // Letter, A4
+export function printScale(sheet, normal = "base") {
+  const page = sheet.page;
+  if (!page) return undefined;
+  const scale = page.scale || 100;
+  // A sheet fitted to the page is sized by the reader itself.
+  if (page.fit || page.fitW != null) return scale;
+  const mdw = DIGIT_PX[normal] || 7;
+  const [w, h] = PAPER_IN[page.paper || 9] || PAPER_IN[9];
+  const m = page.margins || { left: 0.4, right: 0.4 };
+  const room = ((page.orientation === "landscape" ? h : w) - (m.left || 0) - (m.right || 0)) * 96;
+  const widths = sheet.widths || [];
+  const used = Math.max(widths.length, ...(sheet.rows || []).map((r) => {
+    let n = 0;
+    (r || []).forEach((c, i) => { if (c != null && c !== "") n = i + 1; });
+    return n;
+  }));
+  const hidden = new Set(sheet.hiddenCols || []);
+  let px = 0;
+  for (let i = 0; i < used; i++) {
+    if (hidden.has(i)) continue;
+    const chars = Number(i < widths.length ? widths[i] : sheet.defaultColWidth) || 8.43;
+    px += Math.round(chars * mdw) + 5;
+  }
+  if (!px || (px * scale) / 100 <= room) return scale;
+  return Math.max(10, Math.floor((room / px) * 100));
+}
+
 /* ---- turning one sheet's rows into worksheet XML ---- */
-function sheetXml(sheet, styleOf) {
+function sheetXml(sheet, styleOf, normal) {
   const rows = sheet.rows || [];
   const heights = sheet.heights || [];
   const body = rows.map((row, ri) => {
@@ -428,7 +466,7 @@ function sheetXml(sheet, styleOf) {
   // the format's own default, stated so every reader takes it the same way.
   const fitW = page && (page.fitW != null || page.fit) ? ` fitToWidth="${page.fitW ?? 1}"` : "";
   const setup = page
-    ? `<pageSetup paperSize="${page.paper || 9}" scale="${page.scale || 100}"${fitW}${fitH} orientation="${page.orientation || "portrait"}"/>`
+    ? `<pageSetup paperSize="${page.paper || 9}" scale="${printScale(sheet, normal)}"${fitW}${fitH} orientation="${page.orientation || "portrait"}"/>`
     : "";
   // A form narrower than the paper is centred across it rather than left to
   // sit against the left margin — what the client's invoice books do.
@@ -549,7 +587,9 @@ export function buildXLSX(workbook) {
   if (!sheets.length) sheets.push({ name: "Sheet1", rows: [] });
 
   // Styles must be collected before styles.xml is written, so render first.
-  const sheetXmls = sheets.map((s) => sheetXml(s, styleOf));
+  // The face the widths are measured in: the Normal font the book is written with.
+  const normal = baseFonts(sheets)[0].key;
+  const sheetXmls = sheets.map((s) => sheetXml(s, styleOf, normal));
 
   /* Pictures. A sheet carrying one gets a drawing part of its own, the image
      goes into xl/media, and the worksheet gets a rels file pointing at it.

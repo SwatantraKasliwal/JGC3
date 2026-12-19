@@ -53,6 +53,12 @@
    in EMU (914400 to the inch), as lib/logo.js hands them over; `crop` the share
    cut off its right edge, `float` { x, y } in EMU for a mark that stands beside
    the text of its paragraph rather than in the line.
+
+   A run may also be `{ oval: { w, h, x? } }` — a ring drawn round the text of
+   its paragraph, as a form's "please circle" is answered (V-7.17.0). `w` and
+   `h` are its size in points and `x` where its left edge stands from the start
+   of the cell's (or the column's) text, in points; it is centred on the line,
+   set behind the text and not filled, so the words read through it.
    ============================================================================ */
 import { X, utf8, zipBlob, zipBlobPacked } from "./zip.js";
 
@@ -60,7 +66,8 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
   + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
-  + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+  + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+  + ' xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
 
 /* Word measures type in half-points, and a paragraph's own run properties have
    to be repeated on the paragraph mark as well or the line spacing jumps. The
@@ -83,6 +90,7 @@ const runPr = (f, r = {}) => {
 const run = (f, r) => {
   if (!r) return "";
   if (r.image) return drawing(r.image);
+  if (r.oval) return oval(r.oval);
   if (r.tab) return `<w:r>${runPr(f, r)}<w:tab/></w:r>`;
   if (!r.text) return "";
   const lines = String(r.text).split("\n");
@@ -128,6 +136,22 @@ function drawing(img) {
     + `<wp:extent cx="${cx}" cy="${cy}"/>${doc}</wp:inline></w:drawing></w:r>`;
 }
 
+/* A ring round the words of a paragraph — a VML oval, which every Word since
+   2000 and LibreOffice draw alike. It is placed from the edge of the text of
+   the cell it stands in (Word's "relative to column") and centred on its line:
+   a position from the character itself is read differently by the two, so the
+   caller works out where the words fall. No wrapping, behind the text, no
+   fill: a ring a pen would draw, not a box. */
+let ovalSeq = 0;
+function oval({ w, h, x = 0 }) {
+  const n = ++ovalSeq;
+  const pt = (v) => `${Math.round(v * 100) / 100}pt`;
+  return `<w:r><w:pict><v:oval id="ring${n}" o:spid="_x0000_s${2000 + n}"`
+    + ` style="position:absolute;margin-left:${pt(x)};margin-top:0;width:${pt(w)};height:${pt(h)};z-index:-${251650000 + n};`
+    + `mso-position-horizontal-relative:text;mso-position-vertical:center;mso-position-vertical-relative:line"`
+    + ` filled="f" stroked="t" strokecolor="black" strokeweight="1pt"/></w:pict></w:r>`;
+}
+
 const para = (f, b = {}) => {
   const runs = b.runs ? b.runs : [b];
   const body = runs.map((r) => run(f, r)).join("");
@@ -141,7 +165,7 @@ const para = (f, b = {}) => {
     + `${b.rule ? `<w:pBdr><w:top w:val="${b.rule.val || "single"}" w:sz="${b.rule.sz}" w:space="0" w:color="${X(b.rule.color)}"/></w:pBdr>` : ""}`
     + `${b.tabs?.length ? `<w:tabs>${[...new Set(b.tabs.map(Math.round))].sort((x, y) => x - y).map((t) => `<w:tab w:val="left" w:pos="${t}"/>`).join("")}</w:tabs>` : ""}`
     + `${spacing}${ind}${b.align ? `<w:jc w:val="${b.align}"/>` : ""}`
-    + `${runPr(f, runs.find((r) => r && !r.image) || b)}${b.sect || ""}</w:pPr>${body}</w:p>`;
+    + `${runPr(f, runs.find((r) => r && !r.image && !r.oval) || b)}${b.sect || ""}</w:pPr>${body}</w:p>`;
 };
 
 /* How a table is ruled. Word's own — and the annexure's — leaves the outside
@@ -230,6 +254,7 @@ const sectXml = (page = {}) => {
 function packageFiles({ blocks, page, font, sections, modern } = {}) {
   media = [];
   imgSeq = 0;
+  ovalSeq = 0;
   const list = sections?.length ? sections : [{ blocks: blocks || [], page, font }];
   const f0 = fontOf(list[0].font);
   /* A table may not be the last thing in a body — Word wants a paragraph after

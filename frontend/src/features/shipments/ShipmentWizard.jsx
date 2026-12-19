@@ -5,7 +5,7 @@ import {
 import { Modal, Btn, Field, Input, Select, Pill, Note, Step } from "../../components/ui/index.jsx";
 import { useIsMobile } from "../../lib/useIsMobile.js";
 import { useSuppliers, useTransports, useInvoiceMutations, useBuyers, useOptions, useItems } from "../../api/hooks.js";
-import ShipTermsFields, { ModePicker, PortFields, modeMismatches } from "./ShipTermsFields.jsx";
+import ShipTermsFields, { ContainerSizeField, ModePicker, PortFields, modeMismatches } from "./ShipTermsFields.jsx";
 import ModeDocs from "./ModeDocs.jsx";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { INV_STATUS_TONE } from "../../lib/constants.js";
@@ -17,11 +17,11 @@ import { useTransportLoader } from "../../lib/loaderMode.js";
 /* Shipment wizard — three gated steps that move an invoice from
    "Ready to dispatch" → "Dispatched" → "Ready to Ship" → "Shipped".
    Each step unlocks only once the previous one is filled or skipped.
-     1  Vehicle details, and each supplier's own tax invoice, supplier-wise
+     1  Each supplier's own tax invoice, then the vehicle it came on
      2  The mode of transport (Water / Air / Land), the ports for that mode,
-        then the container & seal, the BL, the container's tare and the
-        shipping bill (sea, land) — or the cargo, skids and shipping bill (air)
-     3  The ship's name and voyage by sea, AWB / flight details by air
+        the shipping bill, then the container & seal, its tare and size and
+        the BL (sea, land) — or the cartons, skids and the AWB (air)
+     3  The ship's name and voyage by sea, the airline and flights by air
 
    Since V-7.12.0 nothing here asks for the weights or the packages: the nett
    and gross weights are worked out from the packing list (lib/weights.js) and
@@ -205,8 +205,8 @@ export default function ShipmentWizard({ inv, onClose }) {
   );
   const sbFields = (
     <>
-      <Field label="S/B No."><Input value={ship.sbNo || ""} onChange={(e) => setSh("sbNo", e.target.value)} /></Field>
-      <Field label="S/B Date"><Input type="date" value={ship.sbDate || ""} onChange={(e) => setSh("sbDate", e.target.value)} /></Field>
+      <Field label="Shipping bill No."><Input value={ship.sbNo || ""} onChange={(e) => setSh("sbNo", e.target.value)} /></Field>
+      <Field label="Shipping bill date"><Input type="date" value={ship.sbDate || ""} onChange={(e) => setSh("sbDate", e.target.value)} aria-label="Shipping bill date" /></Field>
     </>
   );
 
@@ -252,6 +252,15 @@ export default function ShipmentWizard({ inv, onClose }) {
                   <span style={{ fontWeight: 650, color: "var(--ink)" }}>{sp.name}</span>
                 </div>
                 <div className="grid-2">
+                  {/* The supplier's own tax invoice first, then the lorry it
+                      came on (V-7.17.0) — the suppliers' details and the cost
+                      sheet print the invoice. */}
+                  <Field label="Supplier invoice No." hint={`${sp.code || "The supplier"}'s invoice for these goods — filled with this shipment's invoice number and date; change them if ${sp.code || "the supplier"}'s own differ.`}>
+                    <Input value={vehicles[sid]?.invNo || ""} onChange={(e) => setVeh(sid, "invNo", e.target.value)} placeholder="e.g. KP/26-27/0412" />
+                  </Field>
+                  <Field label="Supplier invoice date">
+                    <Input type="date" value={vehicles[sid]?.invDate || ""} onChange={(e) => setVeh(sid, "invDate", e.target.value)} />
+                  </Field>
                   <Field label="Transporter" hint="Selected from the transports added for this supplier.">
                     <Select value={vehicles[sid]?.transportId || ""} onChange={(e) => pickTransport(sid, e.target.value)}>
                       <option value="">— select transport —</option>
@@ -262,14 +271,6 @@ export default function ShipmentWizard({ inv, onClose }) {
                   <Field label="Vehicle number"><Input value={vehicles[sid]?.vehicleNo || ""} onChange={(e) => setVeh(sid, "vehicleNo", e.target.value)} placeholder="e.g. MH-04-KL-2231" /></Field>
                   <Field label="Source"><Input value={vehicles[sid]?.source || ""} onChange={(e) => setVeh(sid, "source", e.target.value)} placeholder={sp.place || "Origin"} /></Field>
                   <Field label="Destination"><Input value={vehicles[sid]?.dest || ""} onChange={(e) => setVeh(sid, "dest", e.target.value)} placeholder={defaultDest(ship)} /></Field>
-                  {/* The supplier's own tax invoice for these goods — the
-                      suppliers' details and the cost sheet print it. */}
-                  <Field label="Supplier invoice No." hint={`${sp.code || "The supplier"}'s invoice for these goods — filled with this shipment's invoice number and date; change them if ${sp.code || "the supplier"}'s own differ.`}>
-                    <Input value={vehicles[sid]?.invNo || ""} onChange={(e) => setVeh(sid, "invNo", e.target.value)} placeholder="e.g. KP/26-27/0412" />
-                  </Field>
-                  <Field label="Supplier invoice date">
-                    <Input type="date" value={vehicles[sid]?.invDate || ""} onChange={(e) => setVeh(sid, "invDate", e.target.value)} />
-                  </Field>
                 </div>
               </div>
             );
@@ -299,33 +300,38 @@ export default function ShipmentWizard({ inv, onClose }) {
             <PortFields ship={ship} onSet={setShMany} buyer={buyer} />
           </div>
           {mismatchNote}
+          {/* After the mode and the ports, in the office's order (V-7.17.0):
+              the shipping bill, then the container or the cargo, then the BL
+              or the AWB. */}
           {air ? (
             <div className="grid-2">
+              {sbFields}
+              <Field label="Carton dimensions" hint="For the AWB instructions.">
+                <Input value={ship.dims || ""} onChange={(e) => setSh("dims", e.target.value)} placeholder="40 X 40 X 40 CMS" />
+              </Field>
               <Field label="No. of skids" hint="The pallets the cartons travel strapped to — printed as “(02 SKIDS)”.">
                 <Input type="number" min="0" step="1" value={ship.skids ?? ""} onChange={(e) => setSh("skids", e.target.value)} placeholder="0" />
               </Field>
               <Field label="Skid weight (kg)" hint="Added to the gross weight for the total weight on the papers.">
                 <Input type="number" min="0" step="0.001" value={ship.skidWt ?? ""} onChange={(e) => setSh("skidWt", e.target.value)} placeholder="0.000" />
               </Field>
-              <Field label="Carton dimensions" hint="For the AWB instructions.">
-                <Input value={ship.dims || ""} onChange={(e) => setSh("dims", e.target.value)} placeholder="40 X 40 X 40 CMS" />
-              </Field>
-              <span />
-              {sbFields}
+              {/* Typed here with the cargo, as the BL is by sea; with the
+                  airline and a flight in step 3 they mark it “Shipped”. */}
+              <Field label="AWB No."><Input value={ship.awbNo || ""} onChange={(e) => setSh("awbNo", e.target.value)} placeholder="e.g. 232-19269504" /></Field>
+              <Field label="AWB Date"><Input type="date" value={ship.awbDate || ""} onChange={(e) => setSh("awbDate", e.target.value)} /></Field>
             </div>
           ) : (
             <div className="grid-2">
-              {/* The container and its seal first, then the bill of lading,
-                  then the container's own tare — what the CWD declares. */}
+              {sbFields}
               <Field label="Container No."><Input value={ship.container || ""} onChange={(e) => setSh("container", e.target.value)} placeholder="e.g. OOCU0793142" /></Field>
               <Field label="Seal No."><Input value={ship.seal || ""} onChange={(e) => setSh("seal", e.target.value)} placeholder="e.g. IND-0054079" /></Field>
-              <Field label="BL No."><Input value={ship.blNo || ""} onChange={(e) => setSh("blNo", e.target.value)} placeholder="e.g. SFPM2605165498" /></Field>
-              <Field label="BL Date"><Input type="date" value={ship.blDate || ""} onChange={(e) => setSh("blDate", e.target.value)} /></Field>
               <Field label="Tare wt (kg)" hint="The container's own weight, off its door — the CWD adds the cargo to it.">
                 <Input type="number" min="0" step="0.001" value={ship.tareWt ?? ""} onChange={(e) => setSh("tareWt", e.target.value)} placeholder="e.g. 2185" />
               </Field>
-              <span />
-              {sbFields}
+              {/* Chosen on record packing, corrected here (V-7.17.0). */}
+              <ContainerSizeField ship={ship} onSet={setShMany} />
+              <Field label="BL No."><Input value={ship.blNo || ""} onChange={(e) => setSh("blNo", e.target.value)} placeholder="e.g. SFPM2605165498" /></Field>
+              <Field label="BL Date"><Input type="date" value={ship.blDate || ""} onChange={(e) => setSh("blDate", e.target.value)} /></Field>
             </div>
           )}
           {weightsNote}
@@ -339,10 +345,9 @@ export default function ShipmentWizard({ inv, onClose }) {
         <div className="stack">
           {air ? (
             <>
-              <Step n="3" title="AWB & flight details" hint="The air waybill number, its date, the airline and a flight mark the invoice “Shipped”." />
+              <Step n="3" title="Airline & flight details" hint="The airline and a flight — with the AWB from step 2 — mark the invoice “Shipped”." />
+              {!(ship.awbNo && ship.awbDate) && <Note tone="amber">The AWB number and date are entered in step 2, with the cargo.</Note>}
               <div className="grid-2">
-                <Field label="AWB No."><Input value={ship.awbNo || ""} onChange={(e) => setSh("awbNo", e.target.value)} placeholder="e.g. 232-19269504" /></Field>
-                <Field label="AWB Date"><Input type="date" value={ship.awbDate || ""} onChange={(e) => setSh("awbDate", e.target.value)} /></Field>
                 <Field label="Airline"><Input value={ship.airline || ""} onChange={(e) => setSh("airline", e.target.value)} placeholder="e.g. MALAYSIA AIRLINES" /></Field>
                 <Field label="AWB type" hint="As the forwarder books it — e.g. MAWB, HAWB.">
                   <Input value={ship.awbType || ""} onChange={(e) => setSh("awbType", e.target.value)} placeholder="optional" />

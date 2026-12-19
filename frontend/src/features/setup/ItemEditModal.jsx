@@ -19,9 +19,17 @@ const trimFig = (v) => (Number(v) || 0).toLocaleString("en-IN", { minimumFractio
    Changing the purchase price or the FOB price raises the question the client
    asked for: orders already on the book were agreed at the old figure, so do
    they move or not? The tick below the form answers it at the moment of
-   saving — leave it and the open orders keep the price they were placed at,
-   tick it and they are restated. Either way, delivered lines never move, and
-   every new order uses the new price. */
+   saving. It starts ticked and reaches every pending order for the item,
+   whatever its date (V-7.17.0); untick it and the open orders keep the price
+   they were placed at. Either way, delivered lines never move, and every new
+   order uses the new price.
+
+   The day the new price holds from is its own box, straight after the FOB
+   price (V-7.17.0). */
+
+/* The draft key for that day. It is not an item column: save() turns it into
+   the price_from the server files the new price under. */
+const SINCE = "price_since";
 
 /* Compared numerically, not as text: retyping "2" as "2.00" is not a price
    change and must not raise the question. */
@@ -37,13 +45,11 @@ export default function ItemEditModal({ item, onClose }) {
   const applyPrices = useApplyPrices();
   const toast = useToast();
   const { has } = useAuth();
-  const [applyToPending, setApplyToPending] = useState(false);
-  /* The day a price changed here holds from (V-7.9.0): today unless said
-     otherwise, never before the price now in force. Orders dated before it
-     keep the price before it — and so does "apply to pending orders", which
-     reaches only the open orders dated from it (V-7.10.2). */
-  const [since, setSince] = useState(localToday());
-  const pending = usePendingForItem(item.id, since);
+  const [applyToPending, setApplyToPending] = useState(true);
+  /* Every order with the item still outstanding, whatever its date: a revised
+     price reaches them all (V-7.17.0; it used to reach only those dated from
+     the day the price holds from). */
+  const pending = usePendingForItem(item.id);
   // The supplier's reference for the new price — the supplier PO's "Your Ref" (V-7.10.1).
   const [priceRef, setPriceRef] = useState("");
   const [hist, setHist] = useState(false);
@@ -55,20 +61,29 @@ export default function ItemEditModal({ item, onClose }) {
     [suppliers],
   );
 
-  const open = pending.data || { pos: [], boxes: 0, lines: 0, older: [] };
-  const older = open.older || [];
+  const open = pending.data || { pos: [], boxes: 0, lines: 0 };
   const hasPending = open.pos.length > 0;
+
+  /* The day the new price holds from (V-7.9.0): today unless said otherwise,
+     never before the price now in force, never after today. New orders dated
+     from it use the new price. */
+  const schema = useMemo(() => itemSchema(supOpts).flatMap((s) => s.key !== "unit_fob100" ? [s] : [s, {
+    key: SINCE, label: "Price changed on", type: "date", min: item.price_from, max: localToday(), fallback: localToday(),
+    hint: `The day the new purchase or FOB price holds from — today unless you change it. Used only when a price above is changed; new orders dated from it use the new price${item.price_from ? `. It cannot be before ${item.price_from.split("-").reverse().join("/")}, when the price now in force began — an earlier one goes in on Other Reports → Price list` : ""}.`,
+  }]), [supOpts, item.price_from]);
 
   const save = (draft) => {
     const priceMoved = changed(item, draft);
-    const { price_set_at: _a, price_from: _b, ...body } = draft;
-    if (priceMoved) body.price_from = since;
+    const { price_set_at: _a, price_from: _b, [SINCE]: since, ...body } = draft;
+    if (priceMoved) body.price_from = since || localToday();
     if (priceMoved && priceRef.trim()) body.price_ref = priceRef.trim();
     update.mutate({ id: item.id, body }, {
       onSuccess: () => {
         // Only ever apply when a price actually moved and the tick is on.
         if (priceMoved && applyToPending && hasPending) {
-          applyPrices.mutate({ item_id: item.id, since }, {
+          // No `since`: every pending line moves to the price in force today,
+          // which is the new one (it cannot hold from after today).
+          applyPrices.mutate({ item_id: item.id }, {
             onSuccess: (res) => toast(
               res.updated
                 ? `Item updated — ${res.updated} pending order line${res.updated === 1 ? "" : "s"} repriced (PO ${res.pos.join(", ")})`
@@ -90,20 +105,14 @@ export default function ItemEditModal({ item, onClose }) {
      touched — never silently. When nothing is outstanding it still says so,
      rather than vanishing and leaving you wondering whether the system
      noticed the change at all. */
-  const sinceBlock = (
+  const sinceBlock = (draft) => (
     <Note tone="teal" icon={CalendarDays}>
       <span className="row wrap" style={{ gap: 10, alignItems: "center" }}>
-        <b>The new price holds from</b>
-        <Input type="date" className="input-sm" style={{ width: 160 }} value={since}
-          min={item.price_from || undefined} max={localToday()} onChange={(e) => setSince(e.target.value || localToday())}
-          aria-label="The new price holds from" />
+        <span>The new price holds from <b>{dmyNum(draft[SINCE] || localToday())}</b> — <i>Price changed on</i>, beside the FOB price.</span>
         <b>Your Ref</b>
         <Input className="input-sm" style={{ width: 240 }} value={priceRef} maxLength={300}
           onChange={(e) => setPriceRef(e.target.value)} placeholder="optional — printed on the supplier PO"
           aria-label="Your Ref for the new price" />
-        <span style={{ color: "var(--muted)" }}>
-          Orders dated before it keep the old price{item.price_from ? ` — and it cannot be before ${item.price_from.split("-").reverse().join("/")}, when the price now in force began (an earlier one goes in on Other Reports → Price list)` : ""}.
-        </span>
       </span>
     </Note>
   );
@@ -128,7 +137,7 @@ export default function ItemEditModal({ item, onClose }) {
           <input type="checkbox" checked={applyToPending} onChange={(e) => setApplyToPending(e.target.checked)}
             style={{ width: 15, height: 15, accentColor: "var(--teal)", cursor: "pointer", marginTop: 2, flexShrink: 0 }} />
           <span>
-            <b>Apply the new price to the pending orders for this item dated from {dmyNum(since)}.</b>
+            <b>Apply the new price to all the pending orders for this item, whenever they were placed.</b>
             <div style={{ marginTop: 3 }}>
               {open.boxes} box{open.boxes === 1 ? "" : "es"} still outstanding across{" "}
               <span className="row wrap" style={{ gap: 4, display: "inline-flex", verticalAlign: "middle" }}>
@@ -141,13 +150,8 @@ export default function ItemEditModal({ item, onClose }) {
               Leave this unticked and those orders keep the price
               {item.unit_value ? <> they were placed at (₹{trimFig(item.unit_value)} {basisWord(item.value_mode)}
                 {item.unit_fob100 ? <> · {usdp(item.unit_fob100)} {basisWord(item.fob_mode)}</> : null})</> : null}.
-              Anything already delivered never moves either way, and new orders dated from {dmyNum(since)} always use the new price.
+              Anything already delivered never moves either way, and every new order uses the new price.
             </div>
-            {older.length > 0 && (
-              <div style={{ marginTop: 4, color: "var(--muted)" }}>
-                Older open order{older.length === 1 ? "" : "s"} {older.join(", ")} — dated before {dmyNum(since)} — keep {older.length === 1 ? "its" : "their"} price.
-              </div>
-            )}
           </span>
         </label>
       ) : (
@@ -155,7 +159,7 @@ export default function ItemEditModal({ item, onClose }) {
           <b>Price changed.</b>{" "}
           {pending.isLoading ? "Checking which orders are still open…"
             : pending.isError ? "Could not check the open orders — the new price still saves, and every new order will use it."
-              : `There is nothing outstanding on this item dated from ${dmyNum(since)}, so no order is affected${older.length ? ` (older open order${older.length === 1 ? "" : "s"} ${older.join(", ")} keep${older.length === 1 ? "s" : ""} the old price)` : ""}. Every new order will use the new price; anything already delivered keeps what it was invoiced at.`}
+              : "There is nothing outstanding on this item, so no order is affected. Every new order will use the new price; anything already delivered keeps what it was invoiced at."}
         </span>
       )}
     </Note>
@@ -165,8 +169,8 @@ export default function ItemEditModal({ item, onClose }) {
     <>
     <RecordModal
       title={`Edit item · ${item.gd || item.code}`}
-      schema={itemSchema(supOpts)}
-      value={item}
+      schema={schema}
+      value={{ ...item, [SINCE]: localToday() }}
       cols={4}
       saving={update.isPending || applyPrices.isPending}
       onClose={onClose}
@@ -176,7 +180,7 @@ export default function ItemEditModal({ item, onClose }) {
       beforeSave={(draft) => (
         <div className="stack-sm">
           {datedBlock}
-          {changed(item, draft) && sinceBlock}
+          {changed(item, draft) && sinceBlock(draft)}
           {changed(item, draft) && applyBlock}
         </div>
       )}
