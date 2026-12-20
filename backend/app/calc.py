@@ -1064,26 +1064,51 @@ def build_item_order_detail(po_lines, items_by_id, invoices=None, rank=None) -> 
     return {"pos": pos, "po_date": po_date, "rows": rows}
 
 
-# ---------------- Supply details, item wise / supplier wise (doc 38) --------
-def build_supply_details(po_lines, invoices, items_by_id, mode="po",
-                         supplier_id=None, date_from=None, date_to=None, rank=None) -> dict:
-    """Doc 38 — one row per item, one column per purchase order or invoice.
+# ---------------- Balance orders (docs 36–39) -------------------------------
+# Other Reports → Balance Order, and the four papers of the same names:
+#   38 · Buyer's Balance Order           mode "po"       pieces still owed, PO by PO
+#   36 · Supplier Balance Order          mode "invoice"  pieces delivered, invoice by
+#                                                        invoice, supplier by supplier
+#   37 · Item Balance Order              mode "item"     item by item: ordered,
+#                                                        received and still pending
+#   39 · Boxes and Volume Balance Order  mode "boxes"    boxes still owed, PO by PO,
+#                                                        with their volume and weight
+#                                        mode "boxes_inv" the same by invoice: boxes
+#                                                        delivered on each (V-7.18.1)
+# Every one reads every purchase order and every invoice (V-7.18.0) — never
+# just the one a paper happens to be opened on.
+BALANCE_MODES = ("po", "invoice", "item", "boxes", "boxes_inv")
 
-    The workbook's own shape: code, description, packing (unit / box), a
-    pieces column per document, then total pieces and boxes = total ÷ box.
-    Boxes stay fractional exactly as the sheet's `=H6/E6` does, so a part-full
-    carton reads as 0.71 rather than being rounded away.
+
+def build_supply_details(po_lines, invoices, items_by_id, mode="po",
+                         supplier_id=None, date_from=None, date_to=None, rank=None,
+                         ledger=None) -> dict:
+    """One row per item (per supplier and item for `invoice`), one column per
+    purchase order or invoice.
+
+    The workbook's own shape: code, GD code, description, packing (unit / box),
+    a column per document, then the totals. Boxes stay fractional exactly as
+    the sheet's `=H6/E6` does, so a part-full carton reads as 0.71 rather than
+    being rounded away.
 
     `mode="po"` with no date range lists only the orders still short and the
     pieces still owed on them — the live pending book. Give it a date range
     and it lists every order raised in that window at its ordered quantity,
     which is how the cleared history is read back. `mode="invoice"` lists the
-    packing invoices and the pieces actually delivered on each.
+    packing invoices and the pieces each supplier actually delivered on each.
+    `mode="item"` lists, item by item, the pieces ordered on each still-open
+    order (every order in the window, given a range) with what has been
+    received and what is still pending. `mode="boxes"` lists the boxes still
+    owed on each order, with their volume and weight; `mode="boxes_inv"` the
+    boxes each supplier delivered on each invoice, with theirs.
     """
-    ledger = compute_ledger(po_lines, invoices, items_by_id)
+    if mode not in BALANCE_MODES:
+        mode = "po"
+    if ledger is None:
+        ledger = compute_ledger(po_lines, invoices, items_by_id)
 
-    def keep(it) -> bool:
-        return not supplier_id or it.supplier_id == supplier_id
+    def keep(sup) -> bool:
+        return not supplier_id or sup == supplier_id
 
     def in_range(d) -> bool:
         if date_from and d < date_from:
@@ -1094,77 +1119,125 @@ def build_supply_details(po_lines, invoices, items_by_id, mode="po",
 
     ranged = bool(date_from or date_to)
     cols: dict = {}          # key -> date
-    cells: dict = {}         # item_id -> {col key: pieces}
-    seen: dict = {}          # item_id -> item
+    cells: dict = {}         # row key -> {col key: figure}
+    seen: dict = {}          # row key -> (item, supplier_id)
+    extra: dict = {}         # row key -> {"ordered": boxes, "recd": boxes, "pending": boxes}
 
-    if mode == "invoice":
+    def put(rk, it, sup, col, date, n):
+        cols.setdefault(col, date)
+        seen[rk] = (it, sup)
+        row = cells.setdefault(rk, {})
+        row[col] = row.get(col, 0) + n
+
+    if mode in ("invoice", "boxes_inv"):
         for inv in invoices:
             if not in_range(inv.date):
                 continue
             for l in inv.lines:
                 it = items_by_id.get(l.item_id)
-                if not it or not keep(it):
+                if not it:
                     continue
-                pieces = int(l.boxes or 0) * int(it.packing or 0)
-                if not pieces:
+                # Who delivered it, as the invoice line says — an item can come
+                # from more than one supplier.
+                sup = l.supplier_id or it.supplier_id
+                if not keep(sup):
                     continue
-                cols.setdefault(inv.invoice_no, inv.date)
-                seen[it.id] = it
-                row = cells.setdefault(it.id, {})
-                row[inv.invoice_no] = row.get(inv.invoice_no, 0) + pieces
+                n = int(l.boxes or 0) if mode == "boxes_inv" else int(l.boxes or 0) * int(it.packing or 0)
+                if not n:
+                    continue
+                put(f"{sup}|{it.id}", it, sup, inv.invoice_no, inv.date, n)
     else:
         for b in ledger.values():
             it = b["item"]
-            if not keep(it):
+            if not keep(it.supplier_id):
                 continue
+            pack = int(it.packing or 0)
             for d in b["demands"]:
                 if ranged:
                     if not in_range(d["date"]):
                         continue
-                    pieces = int(d["qty"] or 0)
-                elif d["remaining"] > 0:
-                    # Still owed: the boxes outstanding, back in pieces.
-                    pieces = int(d["remaining"]) * int(it.packing or 0)
-                else:
+                elif d["remaining"] <= 0:
                     continue
-                if not pieces:
+                if mode == "po":
+                    # Still owed: the boxes outstanding, back in pieces. A ranged
+                    # read gives the order's own quantity.
+                    n = int(d["qty"] or 0) if ranged else int(d["remaining"]) * pack
+                elif mode == "item":
+                    n = int(d["qty"] or 0)
+                else:  # boxes
+                    n = int(d["remaining"])
+                if mode != "item" and not n:
                     continue
-                cols.setdefault(d["po"], d["date"])
-                seen[it.id] = it
-                row = cells.setdefault(it.id, {})
-                row[d["po"]] = row.get(d["po"], 0) + pieces
+                if mode == "item" and not (n or d["ordered"]):
+                    continue
+                put(it.id, it, it.supplier_id, d["po"], d["date"], n)
+                e = extra.setdefault(it.id, {"ordered": 0, "recd": 0, "pending": 0})
+                e["ordered"] += int(d["ordered"] or 0)
+                e["recd"] += int(d["ordered"] or 0) - int(d["remaining"] or 0)
+                e["pending"] += int(d["remaining"] or 0)
 
     col_list = [{"key": k, "date": v} for k, v in
                 sorted(cols.items(), key=lambda kv: (kv[1], kv[0]))]
 
     rows = []
-    for iid, it in seen.items():
-        per = cells.get(iid, {})
+    for rk, (it, sup) in seen.items():
+        per = cells.get(rk, {})
         total = sum(per.values())
         box = int(it.packing or 0)
-        rows.append({
-            "item_id": iid, "code": it.code, "gd": it.gd,
-            "description": it.description, "supplier_id": it.supplier_id,
+        vol = float(it.volume or 0)
+        net = float(it.net_per_box or 0)
+        gross = float(getattr(it, "gross_per_box", 0) or 0)
+        row = {
+            "key": rk, "item_id": it.id, "code": it.code, "gd": it.gd,
+            "description": it.description, "supplier_id": sup,
             "unit": int(it.pack_unit or 0), "box": box,
             "per_col": per, "total": total,
+            "vol_per_box": vol, "net_per_box": net, "gross_per_box": gross,
+        }
+        if mode in ("boxes", "boxes_inv"):
+            row.update({"boxes": total, "volume": total * vol,
+                        "net": total * net, "gross": total * gross})
+        else:
             # The sheet's own division — deliberately not rounded up.
-            "boxes": (total / box) if box else 0.0,
-            "vol_per_box": float(it.volume or 0),
-            "volume": ((total / box) if box else 0.0) * float(it.volume or 0),
-        })
-    rows.sort(key=(lambda r: rank(items_by_id[r["item_id"]])) if rank
-              else (lambda r: (str(r["gd"] or ""), str(r["code"] or ""))))
+            boxes = (total / box) if box else 0.0
+            row.update({"boxes": boxes, "volume": boxes * vol})
+        if mode == "item":
+            e = extra.get(rk, {"ordered": 0, "recd": 0, "pending": 0})
+            row.update({
+                "ordered_boxes": e["ordered"], "recd_boxes": e["recd"], "pending_boxes": e["pending"],
+                "recd_pcs": e["recd"] * box, "pending_pcs": e["pending"] * box,
+                "volume": e["pending"] * vol,
+            })
+        rows.append(row)
 
-    return {
-        "mode": mode, "ranged": ranged, "cols": col_list, "rows": rows,
-        "totals": {
-            "total": sum(r["total"] for r in rows),
-            "boxes": sum(r["boxes"] for r in rows),
-            "volume": sum(r["volume"] for r in rows),
-            "per_col": {c["key"]: sum(r["per_col"].get(c["key"], 0) for r in rows)
-                        for c in col_list},
-        },
+    def order_key(r):
+        it = items_by_id[r["item_id"]]
+        base = rank(it) if rank else (str(r["gd"] or ""), str(r["code"] or ""))
+        return base
+    rows.sort(key=order_key)
+    if mode == "invoice":
+        # Supplier by supplier, each in the item sequence (stable sort).
+        rows.sort(key=lambda r: str(r["supplier_id"] or ""))
+
+    totals = {
+        "total": sum(r["total"] for r in rows),
+        "boxes": sum(r["boxes"] for r in rows),
+        "volume": sum(r["volume"] for r in rows),
+        "per_col": {c["key"]: sum(r["per_col"].get(c["key"], 0) for r in rows)
+                    for c in col_list},
     }
+    for k in ("net", "gross", "ordered_boxes", "recd_boxes", "pending_boxes", "recd_pcs", "pending_pcs"):
+        if rows and k in rows[0]:
+            totals[k] = sum(r.get(k, 0) for r in rows)
+    return {"mode": mode, "ranged": ranged, "cols": col_list, "rows": rows, "totals": totals}
+
+
+def build_balance_orders(po_lines, invoices, items_by_id, rank=None) -> dict:
+    """All four balance orders at once, over every order and invoice — what
+    the papers 36–39 print (Setup → Document columns, the documents library)."""
+    ledger = compute_ledger(po_lines, invoices, items_by_id)
+    return {m: build_supply_details(po_lines, invoices, items_by_id, mode=m, rank=rank, ledger=ledger)
+            for m in BALANCE_MODES}
 
 
 # ---------------- Costing sheet ----------------

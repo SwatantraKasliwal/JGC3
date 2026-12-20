@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import require
-from ..permissions import READ_BALANCE, READ_ITEM_DETAIL
+from ..permissions import READ_BALANCE, READ_BALANCE_ORDERS, READ_ITEM_DETAIL
 from .. import models, calc, options
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -34,20 +34,31 @@ def supply_details(
     date_to: str | None = None,
     db: Session = Depends(get_db),
 ):
-    """Doc 38 — supply details, item wise / supplier wise.
+    """Other Reports → Balance Order, one tab at a time (docs 36–39).
 
-    `mode=po` (default) is the live pending book: the orders still short, and
-    the pieces still owed on each. With a date range it becomes the history —
-    every order raised in the window at its ordered quantity. `mode=invoice`
-    does the same over the packing invoices and the pieces delivered.
+    `mode=po` (default, Buyer's Balance Order) is the live pending book: the
+    orders still short, and the pieces still owed on each. With a date range it
+    becomes the history — every order raised in the window at its ordered
+    quantity. `mode=invoice` (Supplier Balance Order) does the same over the
+    packing invoices and the pieces each supplier delivered. `mode=item` (Item
+    Balance Order) and `mode=boxes` / `boxes_inv` (Boxes and Volume Balance Order, by PO / by invoice) read the
+    open orders item by item — see calc.build_supply_details.
     """
     items, po_lines, invoices = _ctx(db)
-    if mode not in ("po", "invoice"):
+    if mode not in calc.BALANCE_MODES:
         mode = "po"
     return calc.build_supply_details(
         po_lines, invoices, items, mode=mode, supplier_id=supplier_id or None,
         date_from=date_from or None, date_to=date_to or None, rank=options.item_rank(db),
     )
+
+
+@router.get("/balance-orders", dependencies=[Depends(require(*READ_BALANCE_ORDERS))])
+def balance_orders(db: Session = Depends(get_db)):
+    """All four balance orders over every purchase order and invoice — what
+    the papers 36–39 print wherever they are previewed or downloaded."""
+    items, po_lines, invoices = _ctx(db)
+    return calc.build_balance_orders(po_lines, invoices, items, rank=options.item_rank(db))
 
 
 @router.get("/balance", dependencies=[Depends(require(*READ_BALANCE))])

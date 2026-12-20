@@ -11,7 +11,7 @@ import { downloadGridExcel, downloadGridPDF, downloadGridWord } from "../../lib/
 import DownloadMenu from "../../components/ui/DownloadMenu.jsx";
 import { hidePriceCols } from "../../lib/priceCols.js";
 import { useHiddenFields, pruneColumns } from "../../lib/columnPrefs.js";
-import SupplyDetailsPanel from "./SupplyDetailsPanel.jsx";
+import BalanceOrderPanel from "./BalanceOrderPanel.jsx";
 import PriceListPanel from "./PriceListPanel.jsx";
 import { guardedLeave } from "../../lib/leaveGuard.js";
 
@@ -24,9 +24,10 @@ export default function ReportsPage() {
   const { has } = useAuth();
   const canBalance = has("reports.balance");
   const canPrices = has("reports.prices");
-  /* By item (supply details) leads: it already carries what the PO-wise register
-     shows, so that one sits last and is opened only when asked for. */
-  const [tab, setTabNow] = useState(canBalance ? "item" : "prices");
+  /* Balance Order leads (V-7.18.0, was "By item"): its four tabs already carry
+     what the PO-wise register shows, so that one sits last and is opened only
+     when asked for. */
+  const [tab, setTabNow] = useState(canBalance ? "balance" : "prices");
   // The price list may hold unsaved changes: leaving its tab asks first.
   const setTab = (t) => t !== tab && guardedLeave(() => setTabNow(t));
   const [remarks, setRemarks] = useState({});
@@ -104,7 +105,7 @@ export default function ReportsPage() {
   const exportOpts = { title: exportTitle, subtitle: `${sup ? supCode(sup) : "All suppliers · in Groups & order"} · as on ${todayISO()}` };
 
   const segOptions = [
-    ...(canBalance ? [["item", "By item", Layers]] : []),
+    ...(canBalance ? [["balance", "Balance Order", Layers]] : []),
     ...(canPrices ? [["prices", "Price list", Tags]] : []),
     ...(canBalance ? [["po", "By purchase order", ClipboardList]] : []),
   ];
@@ -129,7 +130,7 @@ export default function ReportsPage() {
       </div>
 
       {tab === "prices" ? <PriceListPanel canEdit={canPrices} />
-        : tab === "item" ? <SupplyDetailsPanel />
+        : tab === "balance" ? <BalanceOrderPanel />
           : balq.isLoading ? <Spinner label="Rebuilding the balance register…" />
             : balq.error ? <ErrorState error={balq.error} onRetry={balq.refetch} />
               : (

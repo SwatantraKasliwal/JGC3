@@ -353,7 +353,9 @@ export default function RecordPackingDrawer({ onClose }) {
             <BankField ship={ship} onSet={setShipPart} />
             {/* 20 feet, 40 feet, 40 HC or LCL (V-7.17.0) — the letter to the
                 CHA, the VGM and the CWD say what is chosen. */}
-            <ContainerSizeField ship={ship} onSet={setShipPart} />
+            {/* Three choices here, as the office asked (V-7.18.1). */}
+            <ContainerSizeField ship={ship} onSet={setShipPart} only={["20", "40", "LCL"]}
+              labels={{ 20: "20 Feet", 40: "40 Feet", LCL: "LCL Cargo" }} />
             <Field label="Exchange rate (RBI) ₹/$" hint="The Reserve Bank reference rate on the packing date — captured here, not at order entry.">
               <NumberInput className="rate" decimal value={rbi} onChange={setRbi} placeholder="e.g. 87.25" />
             </Field>

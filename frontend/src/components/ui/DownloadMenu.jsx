@@ -17,6 +17,9 @@ import { useToast } from "../../providers/ToastProvider.jsx";
                                 a "PDF downloaded" toast.
      name                       what is being downloaded, for the menu's heading
                                 and for anyone using a screen reader.
+     sections                   instead of the three handlers: [{ title, onExcel,
+                                onPDF, onWord }] — one menu, a titled group of
+                                formats for each (e.g. Consolidated / Detailed).
 
    Opens in the app's own layer like the dropdowns (pickers.jsx), so a scrolling
    list or a modal cannot clip it; on a phone it is a sheet from the bottom. */
@@ -26,7 +29,7 @@ const FORMATS = [
   { k: "onWord", label: "Word", hint: ".docx · editable", icon: FileText, tone: "doc" },
 ];
 
-export default function DownloadMenu({ name = "", disabled, size = "md", ...handlers }) {
+export default function DownloadMenu({ name = "", disabled, size = "md", sections, ...handlers }) {
   const mobile = useIsMobile();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -36,7 +39,8 @@ export default function DownloadMenu({ name = "", disabled, size = "md", ...hand
   const panelRef = useRef(null);
   const live = useRef(true);
   const menuId = useId();
-  const items = FORMATS.filter((f) => handlers[f.k]);
+  const items = (sections || [{ title: "", ...handlers }]).flatMap((sec, si) =>
+    FORMATS.filter((f) => sec[f.k]).map((f) => ({ ...f, run: sec[f.k], section: sec.title || "", si })));
 
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -44,7 +48,7 @@ export default function DownloadMenu({ name = "", disabled, size = "md", ...hand
     setOpen(false);
     if (refocus === true) btnRef.current?.focus();
   }, []);
-  const pos = usePlacement(btnRef, open && !mobile, close, { minWidth: 224, maxHeight: 240, align: "end" });
+  const pos = usePlacement(btnRef, open && !mobile, close, { minWidth: 224, maxHeight: sections ? 420 : 240, align: "end" });
   useOutside(open, [btnRef, panelRef], close);
 
   // Opened, the menu takes the keyboard.
@@ -56,7 +60,7 @@ export default function DownloadMenu({ name = "", disabled, size = "md", ...hand
     close(true);
     setBusy(f.k);
     try {
-      const done = await handlers[f.k]();
+      const done = await f.run();
       /* A PDF is drawn and saved without a dialog (lib/pdfDirect.js), so say
          it has landed, and under what name. */
       if (f.k === "onPDF" && typeof done === "string") {
@@ -91,14 +95,21 @@ export default function DownloadMenu({ name = "", disabled, size = "md", ...hand
   const label = name ? `Download ${name}` : "Download";
   const list = (
     <div className="dl-menu" role="menu" id={menuId} aria-label={label}>
-      {items.map((f, i) => (
-        <button key={f.k} type="button" role="menuitem" data-i={i} tabIndex={i === active ? 0 : -1}
+      {items.map((f, i) => [
+        f.section && (i === 0 || items[i - 1].si !== f.si) && (
+          <div key={`h${f.si}`} className="dl-sec" role="presentation"
+            style={{ padding: "8px 12px 4px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em",
+              textTransform: "uppercase", color: "var(--muted)", borderTop: i ? "1px solid var(--line)" : "none" }}>
+            {f.section}
+          </div>
+        ),
+        <button key={`${f.si}${f.k}`} type="button" role="menuitem" data-i={i} tabIndex={i === active ? 0 : -1}
           className="dl-opt" onPointerEnter={() => setActive(i)} onClick={(e) => { e.stopPropagation(); choose(f); }}>
           <span className={`dl-ic dl-${f.tone}`}><f.icon size={15} strokeWidth={2.2} /></span>
           <span className="dl-t">{f.label}</span>
           <span className="dl-h">{f.hint}</span>
-        </button>
-      ))}
+        </button>,
+      ])}
     </div>
   );
 

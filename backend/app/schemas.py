@@ -652,6 +652,9 @@ class SupplierPricesIn(BaseModel):
     # have boxes outstanding, each at the prices in force on its own date
     # (V-7.10.2). Delivered boxes keep what they were invoiced at.
     apply_to_orders: bool = False
+    # With apply_to_orders: the open orders dated before `effective` move too,
+    # to the prices in force on `effective` (V-7.18.1).
+    apply_to_older: bool = False
 
 
 class BuyerPriceIn(BaseModel):
@@ -672,6 +675,9 @@ class BuyerPricesIn(BaseModel):
     margin_pct: Optional[Margin] = None
     rows: list[BuyerPriceIn] = Field(..., min_length=1, max_length=5000)
     apply_to_orders: bool = False
+    # With apply_to_orders: the open orders dated before `effective` move too,
+    # to the prices in force on `effective` (V-7.18.1).
+    apply_to_older: bool = False
 
 
 class PriceReachIn(BaseModel):
@@ -987,6 +993,9 @@ class UnifiedPricesIn(BaseModel):
     your_ref: str = Field("", max_length=300)
     rows: list[UnifiedPriceIn] = Field(..., min_length=1, max_length=5000)
     apply_to_orders: bool = False
+    # With apply_to_orders: the open orders dated before `effective` move too,
+    # to the prices in force on `effective` (V-7.18.1).
+    apply_to_older: bool = False
 
 
 class CommissionRow(BaseModel):

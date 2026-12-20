@@ -128,12 +128,12 @@ SCREENS = {
     "shipment.packing": ["/api/invoices", "/api/reports/balance", "/api/purchase-orders/lines"],
     "shipment.details": ["/api/invoices", "/api/purchase-orders/lines"],
     "shipment.reports": ["/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices"],
-    "pre-shipment": ["/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices"],
+    "pre-shipment": ["/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices", "/api/reports/balance-orders"],
     "post-shipment": ["/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices"],
-    "reports.balance": ["/api/reports/balance", "/api/reports/supply-details", "/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices"],
+    "reports.balance": ["/api/reports/balance", "/api/reports/supply-details", "/api/reports/balance-orders", "/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices"],
     "reports.costing": ["/api/costing", "/api/costing/params", "/api/costing/formulas"],
     "reports.prices": ["/api/prices/supplier", "/api/prices/revisions", "/api/prices/revisions?scope=buyer", "/api/costing/params"],
-    "setup.items": ["/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices", "/api/purchase-orders/price-drift", "/api/prices/supplier"],
+    "setup.items": ["/api/reports/balance-orders", "/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices", "/api/purchase-orders/price-drift", "/api/prices/supplier"],
     "setup.parties": ["/api/purchase-orders", "/api/purchase-orders/lines", "/api/invoices"],
 }
 SHARED = ["/api/auth/me", "/api/items", "/api/items/grouped", "/api/buyers", "/api/suppliers", "/api/transports", "/api/options", "/api/options/doc-columns", "/api/options/item-columns", "/api/dashboard/badges"]

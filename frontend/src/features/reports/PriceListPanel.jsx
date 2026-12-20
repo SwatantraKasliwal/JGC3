@@ -183,29 +183,58 @@ function useReach({ day, itemIds, supplierItemIds = [], buyerId, canEdit }) {
   const q = usePriceReach(body);
   const [apply, setApplyNow] = useState(false);
   const pos = body ? q.data?.pos || [] : [];
-  const key = body && q.data ? `${body.effective}|${pos.map((p) => `${p.po}:${p.boxes}`).join(",")}` : "";
+  const olderPos = body ? q.data?.older || [] : [];
+  const key = body && q.data ? `${body.effective}|${pos.map((p) => `${p.po}:${p.boxes}`).join(",")}|${olderPos.map((p) => `${p.po}:${p.boxes}`).join(",")}` : "";
   const [ticked, setTicked] = useState("");
-  useEffect(() => { if (ticked !== key) setApplyNow(false); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setApply = (v) => { setApplyNow(v); setTicked(v ? key : ""); };
+  /* The open orders dated before the day keep their price unless this second
+     tick says otherwise (V-7.18.1) — it clears with the first. */
+  const [older, setOlderNow] = useState(false);
+  useEffect(() => { if (ticked !== key) { setApplyNow(false); setOlderNow(false); } }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setApply = (v) => { setApplyNow(v); if (!v) setOlderNow(false); setTicked(v || older ? key : ""); };
+  const setOlder = (v) => { setOlderNow(v); setTicked(v || apply ? key : ""); };
   /* Still checking, or orders reached and not yet confirmed: nothing saves
      with the main button. */
   const blocked = !body ? ""
     : q.isLoading || q.isFetching && !q.data ? "Checking which open orders the new prices reach…"
       : pos.length && !apply ? "Tick “Apply the new prices…” below to confirm the open orders take them, or save with the orders unchanged."
         : "";
-  return { body, q, apply: !!(apply && pos.length), setApply, blocked, reached: pos.length > 0 };
+  const olderOn = !!(older && olderPos.length && (apply || !pos.length));
+  return { body, q, apply: !!(apply && pos.length) || olderOn, older: olderOn, setApply, setOlder,
+    ticked: !!(apply && pos.length), blocked, reached: pos.length > 0 };
 }
 
 function ApplyToOrders({ day, itemIds, reach, canEdit }) {
-  const { body, q, apply, setApply } = reach;
+  const { body, q, ticked: apply, setApply, older: olderOn, setOlder } = reach;
   if (!body || !canEdit) return null;
-  const r = q.data || { pos: [], lines: 0, boxes: 0, older_pos: [] };
+  const r = q.data || { pos: [], lines: 0, boxes: 0, older_pos: [], older: [] };
   const older = r.older_pos || [];
+  const olderList = r.older || older.map((po) => ({ po, date: "", boxes: 0 }));
+  const olderBoxes = r.older_boxes || 0;
+  /* Open orders dated before the day: they keep their price unless this is
+     ticked too — then they take the prices in force on that day (V-7.18.1). */
+  const olderTick = older.length > 0 && (
+    <label className="row" style={{ gap: 9, alignItems: "flex-start", cursor: r.pos.length && !apply ? "not-allowed" : "pointer", marginTop: r.pos.length ? 8 : 0, opacity: r.pos.length && !apply ? 0.55 : 1 }}>
+      <input type="checkbox" checked={olderOn} disabled={!!r.pos.length && !apply} onChange={(e) => setOlder(e.target.checked)}
+        style={{ width: 15, height: 15, accentColor: "var(--teal)", cursor: "inherit", marginTop: 2, flexShrink: 0 }} />
+      <span>
+        <b>Also apply them to the pending orders dated before {dmyNum(day)}.</b>
+        <div style={{ marginTop: 3 }}>
+          {olderBoxes ? <>{olderBoxes} box{olderBoxes === 1 ? "" : "es"} still outstanding across </> : null}
+          <span className="row wrap" style={{ gap: 4, display: "inline-flex", verticalAlign: "middle" }}>
+            {olderList.map((p) => <Pill key={p.po} tone="teal">{p.po}{p.date ? ` (${dmyNum(p.date)})` : ""}{p.boxes ? ` · ${p.boxes}` : ""}</Pill>)}
+          </span>
+        </div>
+        <div style={{ marginTop: 4, color: "var(--muted)" }}>
+          Ticked, they take the prices in force on {dmyNum(day)}. Left unticked, they keep the prices they were placed at.
+        </div>
+      </span>
+    </label>
+  );
   if (q.isLoading) return <Note tone="teal" icon={RefreshCw}>Checking which orders from {dmyNum(day)} are still open…</Note>;
   if (q.isError) return <Note tone="amber" icon={AlertTriangle}>Could not check the open orders — the prices still save, and every new order dated from {dmyNum(day)} uses them.</Note>;
   return (
     <Note tone="amber" icon={apply || !r.pos.length ? RefreshCw : AlertTriangle}>
-      {r.pos.length ? (
+      {r.pos.length ? (<div>
         <label className="row" style={{ gap: 9, alignItems: "flex-start", cursor: "pointer" }}>
           <input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)}
             style={{ width: 15, height: 15, accentColor: "var(--teal)", cursor: "pointer", marginTop: 2, flexShrink: 0 }} />
@@ -219,16 +248,17 @@ function ApplyToOrders({ day, itemIds, reach, canEdit }) {
               </span>
             </div>
             <div style={{ marginTop: 4, color: "var(--muted)" }}>
-              Ticked, each is restated at the prices in force on its own date when you save.
+              Ticked, each is restated at the prices in force on its own date when you save — and a
+              FOB set here, in Setup → Items or on the supplier list, whichever is dated latest, is the one it takes.
               Delivered boxes and invoices never move; every new order dated from {dmyNum(day)} takes the new prices either way.
-              {older.length > 0 && <> Open orders dated before it ({older.join(", ")}) keep their prices.</>}
             </div>
           </span>
         </label>
-      ) : (
+        {olderTick}
+      </div>) : (
         <span>
           No open order dated from {dmyNum(day)} has {itemIds.length === 1 ? "this item" : "these items"} — every new order from that day takes the new prices.
-          {older.length > 0 && <> Open orders dated before it ({older.join(", ")}) keep their prices.</>}
+          {olderTick && <div style={{ marginTop: 8 }}>{olderTick}</div>}
         </span>
       )}
     </Note>
@@ -561,7 +591,7 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
     const res = await saveUnified.mutateAsync({
       bid: buyerId,
       body: {
-        effective: day, note, your_ref: yourRef, apply_to_orders: !!apply,
+        effective: day, note, your_ref: yourRef, apply_to_orders: !!apply, apply_to_older: !!(apply && reach.older),
         rows: changes.map(([r, c]) => ({ item_id: r.item_id, ...c })),
       },
     });

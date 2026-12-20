@@ -1,3 +1,4 @@
-import { balanceFallback } from "./common.js";
+import { balanceDoc } from "./balance.js";
 
-export const B_36 = (ctx) => balanceFallback(ctx, "BALANCE ORDER SUPPLIER WISE", "Balance_Supplierwise");
+/* Supplier Balance Order — every order and invoice (balance.js, V-7.18.0). */
+export const B_36 = (ctx) => balanceDoc("36", ctx);

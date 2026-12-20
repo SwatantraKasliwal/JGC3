@@ -19,10 +19,12 @@ const trimFig = (v) => (Number(v) || 0).toLocaleString("en-IN", { minimumFractio
    Changing the purchase price or the FOB price raises the question the client
    asked for: orders already on the book were agreed at the old figure, so do
    they move or not? The tick below the form answers it at the moment of
-   saving. It starts ticked and reaches every pending order for the item,
-   whatever its date (V-7.17.0); untick it and the open orders keep the price
-   they were placed at. Either way, delivered lines never move, and every new
-   order uses the new price.
+   saving. It starts ticked and reaches the pending orders for the item dated
+   from the day the new price holds from; a second tick, off to start with,
+   takes in the pending orders dated before it too (V-7.18.1 — 7.17.0 moved
+   every pending order, whatever its date, with no say). Untick both and the
+   open orders keep the price they were placed at. Either way, delivered lines
+   never move, and every new order uses the new price.
 
    The day the new price holds from is its own box, straight after the FOB
    price (V-7.17.0). */
@@ -46,10 +48,7 @@ export default function ItemEditModal({ item, onClose }) {
   const toast = useToast();
   const { has } = useAuth();
   const [applyToPending, setApplyToPending] = useState(true);
-  /* Every order with the item still outstanding, whatever its date: a revised
-     price reaches them all (V-7.17.0; it used to reach only those dated from
-     the day the price holds from). */
-  const pending = usePendingForItem(item.id);
+  const [applyOlder, setApplyOlder] = useState(false);
   // The supplier's reference for the new price — the supplier PO's "Your Ref" (V-7.10.1).
   const [priceRef, setPriceRef] = useState("");
   const [hist, setHist] = useState(false);
@@ -60,9 +59,6 @@ export default function ItemEditModal({ item, onClose }) {
     () => suppliers.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` })),
     [suppliers],
   );
-
-  const open = pending.data || { pos: [], boxes: 0, lines: 0 };
-  const hasPending = open.pos.length > 0;
 
   /* The day the new price holds from (V-7.9.0): today unless said otherwise,
      never before the price now in force, never after today. New orders dated
@@ -79,11 +75,11 @@ export default function ItemEditModal({ item, onClose }) {
     if (priceMoved && priceRef.trim()) body.price_ref = priceRef.trim();
     update.mutate({ id: item.id, body }, {
       onSuccess: () => {
-        // Only ever apply when a price actually moved and the tick is on.
-        if (priceMoved && applyToPending && hasPending) {
-          // No `since`: every pending line moves to the price in force today,
-          // which is the new one (it cannot hold from after today).
-          applyPrices.mutate({ item_id: item.id }, {
+        // Only ever apply when a price actually moved and a tick is on: the
+        // pending orders dated from the day the price holds from, and with the
+        // second tick those before it too, at the price of that day.
+        if (priceMoved && (applyToPending || applyOlder)) {
+          applyPrices.mutate({ item_id: item.id, since: body.price_from, ...(applyOlder ? { older: true } : {}) }, {
             onSuccess: (res) => toast(
               res.updated
                 ? `Item updated — ${res.updated} pending order line${res.updated === 1 ? "" : "s"} repriced (PO ${res.pos.join(", ")})`
@@ -93,7 +89,7 @@ export default function ItemEditModal({ item, onClose }) {
           });
           return;
         }
-        toast(priceMoved && hasPending
+        toast(priceMoved
           ? `Item updated — open orders keep the price they were placed at`
           : `Item ${body.gd || body.code} updated`);
         onClose();
@@ -130,41 +126,6 @@ export default function ItemEditModal({ item, onClose }) {
     </div>
   );
 
-  const applyBlock = (
-    <Note tone={applyToPending ? "amber" : "teal"} icon={RefreshCw}>
-      {hasPending ? (
-        <label className="row" style={{ gap: 9, alignItems: "flex-start", cursor: "pointer" }}>
-          <input type="checkbox" checked={applyToPending} onChange={(e) => setApplyToPending(e.target.checked)}
-            style={{ width: 15, height: 15, accentColor: "var(--teal)", cursor: "pointer", marginTop: 2, flexShrink: 0 }} />
-          <span>
-            <b>Apply the new price to all the pending orders for this item, whenever they were placed.</b>
-            <div style={{ marginTop: 3 }}>
-              {open.boxes} box{open.boxes === 1 ? "" : "es"} still outstanding across{" "}
-              <span className="row wrap" style={{ gap: 4, display: "inline-flex", verticalAlign: "middle" }}>
-                {open.pos.map((p) => (
-                  <Pill key={p.po} tone="amber">{p.po} ({dmyNum(p.date)}) · {p.boxes}</Pill>
-                ))}
-              </span>
-            </div>
-            <div style={{ marginTop: 4, color: "var(--muted)" }}>
-              Leave this unticked and those orders keep the price
-              {item.unit_value ? <> they were placed at (₹{trimFig(item.unit_value)} {basisWord(item.value_mode)}
-                {item.unit_fob100 ? <> · {usdp(item.unit_fob100)} {basisWord(item.fob_mode)}</> : null})</> : null}.
-              Anything already delivered never moves either way, and every new order uses the new price.
-            </div>
-          </span>
-        </label>
-      ) : (
-        <span>
-          <b>Price changed.</b>{" "}
-          {pending.isLoading ? "Checking which orders are still open…"
-            : pending.isError ? "Could not check the open orders — the new price still saves, and every new order will use it."
-              : "There is nothing outstanding on this item, so no order is affected. Every new order will use the new price; anything already delivered keeps what it was invoiced at."}
-        </span>
-      )}
-    </Note>
-  );
-
   return (
     <>
     <RecordModal
@@ -181,11 +142,82 @@ export default function ItemEditModal({ item, onClose }) {
         <div className="stack-sm">
           {datedBlock}
           {changed(item, draft) && sinceBlock(draft)}
-          {changed(item, draft) && applyBlock}
+          {changed(item, draft) && (
+            <ApplyBlock item={item} since={draft[SINCE] || localToday()}
+              apply={applyToPending} setApply={(v) => { setApplyToPending(v); if (!v) setApplyOlder(false); }}
+              older={applyOlder} setOlder={setApplyOlder} />
+          )}
         </div>
       )}
     />
     {hist && <HistoryModal item={item} scope="supplier" canEdit={has("reports.prices")} supCode={supCode} onClose={() => setHist(false)} />}
     </>
+  );
+}
+
+/* Which pending orders the new price reaches, for the day it holds from —
+   its own component so it can read the day off the form as it is typed. */
+function ApplyBlock({ item, since, apply, setApply, older, setOlder }) {
+  const pending = usePendingForItem(item.id, since);
+  const open = pending.data || { pos: [], boxes: 0, lines: 0, older_pos: [], older_boxes: 0 };
+  const olderPos = open.older_pos || [];
+  const was = item.unit_value ? <> they were placed at (₹{trimFig(item.unit_value)} {basisWord(item.value_mode)}
+    {item.unit_fob100 ? <> · {usdp(item.unit_fob100)} {basisWord(item.fob_mode)}</> : null})</> : null;
+  const box = { width: 15, height: 15, accentColor: "var(--teal)", cursor: "inherit", marginTop: 2, flexShrink: 0 };
+  const pills = (list, tone) => (
+    <span className="row wrap" style={{ gap: 4, display: "inline-flex", verticalAlign: "middle" }}>
+      {list.map((p) => <Pill key={p.po} tone={tone}>{p.po} ({dmyNum(p.date)}) · {p.boxes}</Pill>)}
+    </span>
+  );
+  if (pending.isLoading || pending.isError) {
+    return (
+      <Note tone="teal" icon={RefreshCw}>
+        <b>Price changed.</b>{" "}
+        {pending.isLoading ? "Checking which orders are still open…"
+          : "Could not check the open orders — the new price still saves, and every new order will use it."}
+      </Note>
+    );
+  }
+  if (!open.pos.length && !olderPos.length) {
+    return (
+      <Note tone="teal" icon={RefreshCw}>
+        <b>Price changed.</b> There is nothing outstanding on this item, so no order is affected. Every new order
+        will use the new price; anything already delivered keeps what it was invoiced at.
+      </Note>
+    );
+  }
+  const olderLocked = open.pos.length > 0 && !apply;
+  return (
+    <Note tone={apply || older ? "amber" : "teal"} icon={RefreshCw}>
+      {open.pos.length > 0 ? (
+        <label className="row" style={{ gap: 9, alignItems: "flex-start", cursor: "pointer" }}>
+          <input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)} style={box} />
+          <span>
+            <b>Apply the new price to the pending orders for this item dated from {dmyNum(since)}.</b>
+            <div style={{ marginTop: 3 }}>
+              {open.boxes} box{open.boxes === 1 ? "" : "es"} still outstanding across {pills(open.pos, "amber")}
+            </div>
+          </span>
+        </label>
+      ) : (
+        <div>No pending order for this item is dated from {dmyNum(since)}.</div>
+      )}
+      {olderPos.length > 0 && (
+        <label className="row" style={{ gap: 9, alignItems: "flex-start", marginTop: 8,
+          cursor: olderLocked ? "not-allowed" : "pointer", opacity: olderLocked ? 0.55 : 1 }}>
+          <input type="checkbox" checked={older} disabled={olderLocked} onChange={(e) => setOlder(e.target.checked)} style={box} />
+          <span>
+            <b>Also apply it to the pending orders dated before {dmyNum(since)}.</b>
+            <div style={{ marginTop: 3 }}>
+              {open.older_boxes} box{open.older_boxes === 1 ? "" : "es"} still outstanding across {pills(olderPos, "teal")}
+            </div>
+          </span>
+        </label>
+      )}
+      <div style={{ marginTop: 6, color: "var(--muted)" }}>
+        Left unticked, those orders keep the price{was}. Anything already delivered never moves either way,
+        and every new order dated from {dmyNum(since)} uses the new price.
+      </div>
+    </Note>
   );
 }

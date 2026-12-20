@@ -43,7 +43,7 @@ function crudHooks(key, resource, extraInvalidate = []) {
    the documents' PO columns, the registers and doc 38 read one list, not three
    that drift apart. */
 const LEDGER = ["dashboard", "badges", "po-list", "po-lines", "invoices", "item-detail", "balance",
-  "supply-details", "order-lines", "master-2a", "master-7a", "price-drift", "pending-for-item",
+  "supply-details", "balance-orders", "order-lines", "master-2a", "master-7a", "price-drift", "pending-for-item",
   "alloc-preview", "open-orders", "supplier-refs", "prices-reach", "invoice-costing", "invoice-costing-preview"];
 
 // Masters — mutations also refresh dependent computed views.
@@ -219,12 +219,18 @@ export const useBalance = (enabled = true) => useQuery({ queryKey: ["balance"], 
 
 /* Doc 38 — supply details, item wise / supplier wise. The filters are part of
    the cache key, so flipping between PO and invoice is instant once seen. */
-export const useSupplyDetails = (params) =>
+export const useSupplyDetails = (params, enabled = true) =>
   useQuery({
     queryKey: ["supply-details", params || {}],
     queryFn: () => api.reports.supplyDetails(params),
     placeholderData: (prev) => prev,
+    enabled,
   });
+
+/* Docs 36–39 — the four balance orders over every order and invoice, for the
+   documents library and Setup → Document columns (V-7.18.0). */
+export const useBalanceOrders = (enabled = true) =>
+  useQuery({ queryKey: ["balance-orders"], queryFn: api.reports.balanceOrders, enabled });
 
 /* How many still-open order lines are priced at something the item master no
    longer says. Pass { item_id } to ask about a single product. */
@@ -247,7 +253,7 @@ export function useApplyPrices() {
     mutationFn: (params) => api.purchaseOrders.applyPrices(params),
     ...loud,
     onSuccess: () => ["price-drift", "pending-for-item", "po-list", "po-lines", "order-lines",
-      "master-2a", "master-7a", "item-detail", "balance", "supply-details", "dashboard"]
+      "master-2a", "master-7a", "item-detail", "balance", "supply-details", "balance-orders", "dashboard"]
       .forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
   });
 }
@@ -279,7 +285,7 @@ export function useSaveList() {
          lines and the open invoices' lines too (V-7.10.2) — so everything read
          off them is read again. */
       if (key === "product_groups" || key === "packaging_types") {
-        ["item-groups", "items-grouped", "po-lines", "po-list", "item-detail", "balance", "supply-details",
+        ["item-groups", "items-grouped", "po-lines", "po-list", "item-detail", "balance", "supply-details", "balance-orders",
           "master-2a", "master-7a", "order-lines", "derive"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       }
     },
@@ -294,7 +300,7 @@ export function useOptionMutations() {
   /* Groups & order reorders every list the API returns, and a group renamed
      or merged is renamed on the items — so those are refetched with it. */
   const resequence = () => ["options", "items", "item-groups", "items-grouped", "po-list", "po-lines", "item-detail", "balance",
-    "supply-details", "master-2a", "master-7a", "order-lines", "derive", "invoices"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    "supply-details", "balance-orders", "master-2a", "master-7a", "order-lines", "derive", "invoices"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   return {
     saveList: useSaveList(),
     addBank: useMutation({ mutationFn: api.options.addBank, onSuccess: invalidate }),

@@ -57,6 +57,9 @@ READ_ORDERS = ("home", "orders.entry", "shipment.packing", "shipment.details", *
 READ_INVOICES = ("home", "shipment.packing", "shipment.details", *PAPERS, *SETUP)
 READ_BALANCE = ("reports.balance", "orders.reports", "shipment.reports", "shipment.packing")
 READ_ITEM_DETAIL = ("reports.balance", "orders.reports", "shipment.reports", "orders.entry")
+# The four balance orders (papers 36–39) are papers too: whoever can open the
+# documents library, or Setup → Document columns, reads them (V-7.18.0).
+READ_BALANCE_ORDERS = (*PAPERS, *SETUP)
 
 
 def _leaves(nodes) -> list[str]:

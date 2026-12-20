@@ -121,9 +121,67 @@ function poLegs(invoices, poLines, items) {
 }
 poLegs(D.invoices, D.poLines, D.items);
 
-const ctxOf = (data, no = "DEMO/2") => docCtx({
-  invoice: data.invoices.find((i) => i.invoice_no === no), items: data.items, buyers: data.buyers,
-  suppliers: data.suppliers, poLines: data.poLines, transports: data.transports, invoices: data.invoices,
+/* The balance orders (36–39, V-7.18.0) print what /api/reports/balance-orders
+   works out over every order and invoice. The demo has no API behind it, so
+   the four modes are worked here the way calc.build_supply_details works them
+   (oldest order first) — enough to lay the papers out and check them. */
+function balanceOf(data) {
+  const pack = (it) => Number(it.packing) || 0;
+  const items = Object.fromEntries(data.items.map((i) => [i.id, i]));
+  const supCode = (id) => data.suppliers.find((x) => x.id === id)?.code || "";
+  const demands = {};
+  [...data.poLines].sort((a, b) => a.date.localeCompare(b.date) || a.po.localeCompare(b.po)).forEach((r) => {
+    const it = items[r.item_id]; if (!it) return;
+    const ordered = Math.ceil(r.qty / (pack(it) || 1));
+    (demands[r.item_id] ||= []).push({ po: r.po, date: r.date, qty: r.qty, ordered, remaining: ordered });
+  });
+  [...data.invoices].sort((a, b) => a.date.localeCompare(b.date)).forEach((inv) => inv.lines.forEach((l) => {
+    let left = l.boxes;
+    for (const d of demands[l.item_id] || []) { const t = Math.min(d.remaining, left); d.remaining -= t; left -= t; if (left <= 0) break; }
+  }));
+  const rank = (r) => SEQ.itemRank(items[r.item_id], supCode(r.supplier_id), undefined);
+  const out = {};
+  for (const mode of ["po", "invoice", "item", "boxes"]) {
+    const cols = {}, rows = {};
+    const put = (k, it, sup, col, date, n, d) => {
+      cols[col] ||= date;
+      const r = rows[k] ||= { key: k, item_id: it.id, code: it.code, gd: it.gd, description: it.description, supplier_id: sup,
+        unit: Number(it.pack_unit) || 0, box: pack(it), per_col: {}, total: 0, vol_per_box: it.volume || 0,
+        net_per_box: it.net_per_box || 0, gross_per_box: it.gross_per_box || 0, o: 0, rc: 0, p: 0 };
+      r.per_col[col] = (r.per_col[col] || 0) + n; r.total += n;
+      if (d) { r.o += d.ordered; r.rc += d.ordered - d.remaining; r.p += d.remaining; }
+    };
+    if (mode === "invoice") {
+      data.invoices.forEach((inv) => inv.lines.forEach((l) => {
+        const it = items[l.item_id]; const n = l.boxes * pack(it);
+        if (it && n) put(`${l.supplier_id}|${it.id}`, it, l.supplier_id, inv.invoice_no, inv.date, n);
+      }));
+    } else {
+      Object.entries(demands).forEach(([id, ds]) => ds.forEach((d) => {
+        const it = items[id];
+        if (d.remaining <= 0) return;
+        const n = mode === "po" ? d.remaining * pack(it) : mode === "item" ? d.qty : d.remaining;
+        put(id, it, it.supplier_id, d.po, d.date, n, d);
+      }));
+    }
+    const list = Object.values(rows).map((r) => {
+      const boxes = mode === "boxes" ? r.total : (r.box ? r.total / r.box : 0);
+      const x = { ...r, boxes, volume: boxes * r.vol_per_box };
+      if (mode === "boxes") Object.assign(x, { net: r.total * r.net_per_box, gross: r.total * r.gross_per_box });
+      if (mode === "item") Object.assign(x, { ordered_boxes: r.o, recd_boxes: r.rc, pending_boxes: r.p, recd_pcs: r.rc * r.box, pending_pcs: r.p * r.box, volume: r.p * r.vol_per_box });
+      return x;
+    }).sort((a, b) => SEQ.cmpKey(rank(a), rank(b)));
+    out[mode] = { mode, cols: Object.entries(cols).sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])).map(([key, date]) => ({ key, date })), rows: list };
+  }
+  return out;
+}
+
+const ctxOf = (data, no = "DEMO/2") => ({
+  ...docCtx({
+    invoice: data.invoices.find((i) => i.invoice_no === no), items: data.items, buyers: data.buyers,
+    suppliers: data.suppliers, poLines: data.poLines, transports: data.transports, invoices: data.invoices,
+  }),
+  balanceOrders: balanceOf(data),
 });
 const ctx = ctxOf(D);
 const orderCtx712 = poCtx({ po: "PO-B", items: D.items, buyers: D.buyers, suppliers: D.suppliers, poLines: D.poLines, transports: D.transports });

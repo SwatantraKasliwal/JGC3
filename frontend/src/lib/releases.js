@@ -7,6 +7,36 @@
 
 export const RELEASES = [
   {
+    version: "7.18.1",
+    date: "2026-12-20",
+    notes: [
+      "Fixed: a FOB changed in Setup → Items or on the supplier price list did not reach a buyer's purchase orders once a FOB had been saved for that buyer on Other Reports → Price list — the older buyer FOB kept winning. Whichever FOB is dated latest is now the one an order takes, on the orders, the Price list and the costing alike.",
+      "Setup → Items → Edit item: a revised price again goes to the pending orders dated from the day it holds from (Price changed on) — 7.17.0 moved every pending order, whatever its date. A second tick, off to start with, takes in the pending orders dated before that day too, at the new price; each tick lists the orders and boxes it will move.",
+      "Other Reports → Price list: the same second tick — Also apply them to the pending orders dated before the day — under Apply the new prices to the orders already placed. Left unticked, those older orders keep the prices they were placed at.",
+      "Other Reports → Balance Order: one set of dots, top right, for every tab. Buyer's Balance Order's has two sections inside it, Consolidated and Detailed, each with Excel, PDF and Word.",
+      "Other Reports → Balance Order → Boxes and Volume Balance Order comes two ways: By PO — the boxes still owed on each purchase order — and By invoice (new) — the boxes each invoice delivered — each with volume, net and gross weight. Switch under View; the dots have a section for each, and the files are named Boxes_and_Volume_Balance_Order_PO_… and …_Invoice_….",
+      "Setup → Document columns → Boxes and Volume Balance Order shows both copies, by PO and by invoice, so the columns of each can be hidden or shown; the preview and both downloads follow.",
+      "Shipment → Record packing: Container size offers three choices — 20 Feet, 40 Feet or LCL Cargo. The fields keep the office's order: Buyer, Invoice number, Invoice date, Export under LUT, Proforma number, Proforma date, Mode of transport, Port of loading, Ship to port, Deduct boxes from, Shipping mark, Serial (carton) start, Terms of delivery, Terms of payment, Bank, Container size, Exchange rate, Carting date, Booking number.",
+      "3-step shipment, step 2 by sea: Mode of transport, Port of loading, Ship to port, Shipping bill No. and date, Container No., Seal No., Tare wt, BL No. and BL date — Container size is no longer asked here; it is chosen on Record packing. Step 1 and step 2 by air keep the office's order as they were.",
+      "Pre-Shipment → Shipment details, by sea: Container No., Seal No., Tare wt, BL No., BL Date, Ship name, Voyage No., Ship to port, Terms of delivery, Exchange rate, Other reference(s) — Tare wt now comes before the BL.",
+      "Pre-Shipment → Shipment details, by air: AWB No., AWB Date, Flight number, Flight date (new here — the first flight; more legs on the 3-step shipment), Ship to port, Terms of delivery, Exchange rate, Other reference(s). The airline, port of loading, skids and freight are kept in the 3-step shipment.",
+      "Docker: docker-compose.yml read again (a stray character after the database health check's retries stopped compose from starting).",
+    ],
+  },
+  {
+    version: "7.18.0",
+    date: "2026-12-20",
+    notes: [
+      "Other Reports: “By item” is now Balance Order, with four tabs in one table format — Buyer’s Balance Order (was the PO tab), Supplier Balance Order (was the Invoice tab, now supplier by supplier), Item Balance Order (new, item by item: ordered on each open PO, received, still pending) and Boxes and Volume Balance Order (new: boxes still owed on each PO, with volume, net and gross weight).",
+      "Buyer’s Balance Order downloads two ways: Consolidated — an item ordered from several suppliers in one row, with the total quantity — and Detailed — a row for each supplier’s quantity. The same choice is on screen under View.",
+      "Every balance order reads every purchase order and every invoice — every pending and delivered item — not only the one invoice the paper was opened on.",
+      "Code and GD Code columns on all four balance orders, on screen, in the papers and in every download.",
+      "Setup → Document columns: the last four papers are renamed Buyer’s Balance Order, Supplier Balance Order, Item Balance Order and Boxes and Volume Balance Order. Their columns are the real ones, and hiding or showing one now follows through to their preview, to Other Reports → Balance Order and to the Excel, PDF and Word downloads. A PO or invoice column can be hidden alone, or all of them by their heading.",
+      "The Excel, PDF and Word files carry the tab’s name — e.g. Buyers_Balance_Order_Consolidated_2026-12-20.xlsx, Boxes_and_Volume_Balance_Order_2026-12-20.pdf.",
+      "Fixed: the previews of these four papers showed the same one-invoice table four times over. Each now shows its own table under its new name, with the hidden columns left out. Boxes and Volume Balance Order builds again, in Excel too.",
+    ],
+  },
+  {
     version: "7.17.0",
     date: "2026-12-19",
     notes: [

@@ -5,7 +5,7 @@ import {
 import { Modal, Btn, Field, Input, Select, Pill, Note, Step } from "../../components/ui/index.jsx";
 import { useIsMobile } from "../../lib/useIsMobile.js";
 import { useSuppliers, useTransports, useInvoiceMutations, useBuyers, useOptions, useItems } from "../../api/hooks.js";
-import ShipTermsFields, { ContainerSizeField, ModePicker, PortFields, modeMismatches } from "./ShipTermsFields.jsx";
+import ShipTermsFields, { ModePicker, PortFields, modeMismatches } from "./ShipTermsFields.jsx";
 import ModeDocs from "./ModeDocs.jsx";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { INV_STATUS_TONE } from "../../lib/constants.js";
@@ -328,8 +328,8 @@ export default function ShipmentWizard({ inv, onClose }) {
               <Field label="Tare wt (kg)" hint="The container's own weight, off its door — the CWD adds the cargo to it.">
                 <Input type="number" min="0" step="0.001" value={ship.tareWt ?? ""} onChange={(e) => setSh("tareWt", e.target.value)} placeholder="e.g. 2185" />
               </Field>
-              {/* Chosen on record packing, corrected here (V-7.17.0). */}
-              <ContainerSizeField ship={ship} onSet={setShMany} />
+              {/* Container size is chosen on record packing only — the office's
+                  step 2 by sea goes from the tare weight to the BL (V-7.18.1). */}
               <Field label="BL No."><Input value={ship.blNo || ""} onChange={(e) => setSh("blNo", e.target.value)} placeholder="e.g. SFPM2605165498" /></Field>
               <Field label="BL Date"><Input type="date" value={ship.blDate || ""} onChange={(e) => setSh("blDate", e.target.value)} /></Field>
             </div>

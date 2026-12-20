@@ -11,7 +11,7 @@ import {
 import DownloadMenu from "../../components/ui/DownloadMenu.jsx";
 import {
   useInvoices, useItems, useBuyers, useSuppliers, useTransports, usePoLines, useSupplierRefs,
-  useInvoiceMutations, usePoList, useOptions, useInvoiceCosting,
+  useInvoiceMutations, usePoList, useOptions, useInvoiceCosting, useBalanceOrders,
 } from "../../api/hooks.js";
 import { useAuth } from "../../auth/AuthProvider.jsx";
 import InvoiceCostingPanel from "../costing/InvoiceCostingPanel.jsx";
@@ -56,6 +56,22 @@ const COSTING = "35";
 
 /* Editable shipment details above the Pre-Shipment set. Saving writes to the
    invoice, so every document built from it changes with the same click. */
+/* The first flight leg as two plain fields for the shipment-details card,
+   and back (V-7.18.1). The other legs are left as they are. */
+const firstLeg = (ship) => {
+  const l = Array.isArray(ship?.flights) ? ship.flights[0] : null;
+  return { flight1No: l?.no || "", flight1Date: l?.date || "" };
+};
+const withFirstLeg = (ship) => {
+  const { flight1No, flight1Date, ...s } = ship || {};
+  if (flight1No === undefined && flight1Date === undefined) return s;
+  const legs = Array.isArray(s.flights) ? [...s.flights] : [];
+  const no = String(flight1No || "").trim().toUpperCase();
+  if (!no && !flight1Date && !legs.length) return s;   // never flown: nothing to write
+  legs[0] = { ...(legs[0] || {}), no, date: flight1Date || "" };
+  return { ...s, flights: legs };
+};
+
 function PreShipPanel({ inv, onWizard }) {
   const mobile = useIsMobile();
   const { update } = useInvoiceMutations();
@@ -64,7 +80,7 @@ function PreShipPanel({ inv, onWizard }) {
   const buyer = (useBuyers().data || []).find((b) => b.id === inv.buyer_id);
   /* Terms and the discharge port come off the lists in Setup → Additional
      settings, as they do on the shipment details. */
-  const [f, setF] = useState(() => ({ ...(inv.ship || {}), ...splitVessel(inv.ship) }));
+  const [f, setF] = useState(() => ({ ...(inv.ship || {}), ...splitVessel(inv.ship), ...firstLeg(inv.ship) }));
   /* Offered for the shipment's own mode, as on the shipment details. */
   const mode = shipMode(f);
   const LISTED = {
@@ -76,24 +92,27 @@ function PreShipPanel({ inv, onWizard }) {
      the 3-step wizard, or a correction carried over from Setup, must show here —
      or the next Save writes the old values back over them. */
   const saved = JSON.stringify(inv.ship || {});
-  useEffect(() => { const x = JSON.parse(saved); setF({ ...x, ...splitVessel(x) }); }, [inv.id, saved]);
+  useEffect(() => { const x = JSON.parse(saved); setF({ ...x, ...splitVessel(x), ...firstLeg(x) }); }, [inv.id, saved]);
 
-  /* By air the waybill, the airline and the skids take the bill of lading's,
-     the vessel's and the container's places; the flights are kept in the
-     3-step shipment, where each leg has its own date.
+  /* In the office's order (V-7.18.1): Container No., Seal No., Tare wt, BL No.
+     and date, Ship name, Voyage No., Ship to port, Terms of delivery, Exchange
+     rate, Other reference(s). By air the waybill takes the BL's place and the
+     first flight the vessel's — its number and date (`flight1No` /
+     `flight1Date`, saved as the shipment's first leg; more legs, the airline,
+     the port of loading, the skids and the freight are kept in the 3-step
+     shipment).
 
      No weights, packages or mark here (V-7.12.0): the nett and gross weights
      are worked out from the packing list and the packages counted, so every
      paper states the same figures, and the mark is given on record packing. */
   const F = mode === "air" ? [
-    ["awbNo", "AWB No.", "text"], ["awbDate", "AWB Date", "date"], ["airline", "Airline", "text"],
-    ["pol", "Port of loading", "text"], ["pod", "Ship to port (discharge)", "text"], ["terms", "Terms of delivery", "text"],
-    ["skids", "No. of skids", "number"], ["skidWt", "Skid wt (kg)", "number"],
-    ["freight", "Approx freight (US$)", "number"], ["exRate", "Exchange rate ₹/$", "number"],
-    ["otherRef", "Other reference(s)", "text"],
+    ["awbNo", "AWB No.", "text"], ["awbDate", "AWB Date", "date"],
+    ["flight1No", "Flight number", "text"], ["flight1Date", "Flight date", "date"],
+    ["pod", "Ship to port (discharge)", "text"], ["terms", "Terms of delivery", "text"],
+    ["exRate", "Exchange rate ₹/$", "number"], ["otherRef", "Other reference(s)", "text"],
   ] : [
-    ["container", "Container No.", "text"], ["seal", "Seal No.", "text"],
-    ["blNo", "BL No.", "text"], ["blDate", "BL Date", "date"], ["tareWt", "Tare wt (kg)", "number"],
+    ["container", "Container No.", "text"], ["seal", "Seal No.", "text"], ["tareWt", "Tare wt (kg)", "number"],
+    ["blNo", "BL No.", "text"], ["blDate", "BL Date", "date"],
     ["shipName", "Ship name", "text"], ["voyage", "Voyage No.", "text"], ["pod", "Ship to port (discharge)", "text"],
     ["terms", "Terms of delivery", "text"], ["exRate", "Exchange rate ₹/$", "number"],
     // Printed beside the buyer's orders on the custom invoice and the packing
@@ -142,7 +161,7 @@ function PreShipPanel({ inv, onWizard }) {
       </div>
       <div className="ship-save">
         <Btn size={mobile ? "lg" : "sm"} icon={Check} disabled={update.isPending}
-          onClick={() => update.mutate({ id: inv.id, body: { ship: withVessel(f) } }, {
+          onClick={() => update.mutate({ id: inv.id, body: { ship: withFirstLeg(withVessel(f)) } }, {
             onSuccess: () => toast(`Shipment details saved for ${inv.invoice_no}`),
           })}>
           Save shipment details
@@ -169,6 +188,9 @@ export default function DocumentsPage({ group }) {
   const poLinesQ = usePoLines();
   const supplierRefs = useSupplierRefs().data;
   const optionsQ = useOptions();
+  /* The balance orders (36–39) read every order and invoice (V-7.18.0). Not
+     waited for: the rest of the library builds without them. */
+  const balanceOrders = useBalanceOrders().data || null;
   const items = itemsQ.data || [];
   const buyers = buyersQ.data || [];
   const suppliers = suppliersQ.data || [];
@@ -299,8 +321,9 @@ export default function DocumentsPage({ group }) {
         supplierId: sup, layout, hidden, colRules, packRule, statutory,
       }),
       costing: costingOn ? costing : null,
+      balanceOrders,
     } : null),
-    [inv, items, buyers, suppliers, poLines, transports, invoices, sup, layout, hidden, colRules, packRule, statutory, costingOn, costing],
+    [inv, items, buyers, suppliers, poLines, transports, invoices, sup, layout, hidden, colRules, packRule, statutory, costingOn, costing, balanceOrders],
   );
   const orderCtx = useMemo(
     () => (po ? poCtx({

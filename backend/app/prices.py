@@ -17,7 +17,9 @@ invoice line keeps the price it was placed or invoiced at (`freeze_snapshots`
 first makes that true of the oldest lines, which kept no copy of their own) —
 unless the save asks to apply the change to the orders placed from its date
 (`reprice_orders`, V-7.10.2): those still open are restated at their own
-date's prices; delivered boxes keep what they were invoiced at.
+date's prices; delivered boxes keep what they were invoiced at. The save may
+also ask for the open orders dated before it (`apply_to_older`, V-7.18.1):
+those take the prices in force on the change's date.
 """
 import math
 from datetime import datetime
@@ -121,8 +123,8 @@ def fob_list_date(sup_versions, buyer_versions, on: str, unit_fob100=None) -> st
     list in force that day it is that list's date; a margin over the supplier's
     price moves with the supplier's list too, so the later of the two. Without
     one the FOB is the supplier list's (Setup → Items, Price list)."""
-    b = pick(buyer_versions or [], on)
-    if b is not None and b.mode != "none":
+    b = buyer_version(sup_versions or [], buyer_versions or [], on)
+    if b is not None:
         days = [b.effective or ""]
         if b.mode != "manual":
             days.append(price_list_date(sup_versions, on) or "")
@@ -130,11 +132,48 @@ def fob_list_date(sup_versions, buyer_versions, on: str, unit_fob100=None) -> st
     return price_list_date(sup_versions, on, unit_fob100, "unit_fob100")
 
 
+def _same_fob(a, b) -> bool:
+    fa, fb = a.unit_fob100, b.unit_fob100
+    return ((fa is None) == (fb is None) and (fa is None or abs(float(fa) - float(fb)) <= 1e-9)
+            and (a.fob_mode or "100") == (b.fob_mode or "100"))
+
+
+def fob_change(sup_versions, on: str | None = None):
+    """The supplier-list version in force on `on` that last moved the FOB:
+    a save that changed only the purchase price does not count. None when
+    the FOB never moved after the master's figure (V-7.18.1)."""
+    live = sorted((v for v in sup_versions if v.active and (on is None or (v.effective or "") <= on)), key=_key)
+    last, prev = None, None
+    for v in live:
+        if prev is None:
+            last = v if v.mode != "baseline" else None
+        elif not _same_fob(v, prev):
+            last = v
+        prev = v
+    return last
+
+
+def buyer_version(sup_versions, buyer_versions, on: str | None = None):
+    """The buyer's own price in force on `on`, or None. A typed buyer FOB
+    gives way to a later FOB set on the supplier list or in Setup → Items:
+    the newest dated FOB is the one an order takes (V-7.18.1). Before this,
+    once the Price list had saved a buyer FOB, a FOB changed in Setup never
+    reached that buyer's orders. A margin follows the supplier's price anyway."""
+    v = pick(buyer_versions, on)
+    if v is None or v.mode == "none":
+        return None
+    if v.mode == "manual":
+        f = fob_change(sup_versions, on)
+        if f is not None and _key(f) > _key(v):
+            return None
+    return v
+
+
 def buyer_price(item, sup_versions, buyer_versions, on: str | None = None) -> dict | None:
     """What the buyer is sold `item` at on `on` — None when no buyer price is
     in force (the order then takes the supplier's FOB)."""
-    v = pick(buyer_versions, on)
-    if v is None or v.mode == "none":
+    v = buyer_version(sup_versions, buyer_versions, on)
+    if v is None:
         return None
     base = supplier_price(item, sup_versions, on)
     if v.mode == "manual":
@@ -362,20 +401,32 @@ def orders_reached(db, item_ids, since: str | None, buyer_id: str | None = None,
         e["lines"] += 1
         e["boxes"] += open_.get(r.id, 0)
         e["date"] = min(e["date"], r.date)
-    older, _ = _reach_both(db, item_ids, None, buyer_id, supplier_item_ids)
-    older_pos = sorted({r.po for r in older if since and (r.date or "") < since})
+    older, open_all = _reach_both(db, item_ids, None, buyer_id, supplier_item_ids)
+    old_by_po: dict = {}
+    for r in older:
+        if since and (r.date or "") < since:
+            e = old_by_po.setdefault(r.po, {"po": r.po, "date": r.date, "lines": 0, "boxes": 0})
+            e["lines"] += 1
+            e["boxes"] += open_all.get(r.id, 0)
+            e["date"] = min(e["date"], r.date)
     pos = sorted(by_po.values(), key=lambda e: (e["date"], e["po"]))
+    # The open orders dated before `since`: they keep their price unless the
+    # save also says `apply_to_older` (V-7.18.1).
+    older_list = sorted(old_by_po.values(), key=lambda e: (e["date"], e["po"]))
     return {"pos": pos, "lines": sum(e["lines"] for e in pos), "boxes": sum(e["boxes"] for e in pos),
-            "older_pos": older_pos}
+            "older_pos": sorted(old_by_po), "older": older_list,
+            "older_boxes": sum(e["boxes"] for e in older_list)}
 
 
 def reprice_orders(db, item_ids, since: str | None, buyer_id: str | None = None,
-                   on_line_date: bool = True) -> dict:
+                   on_line_date: bool = True, older: bool = False) -> dict:
     """Restate the open order lines a price change reaches at the prices the
     lists now give them: each at the prices in force on its own date (or today,
-    `on_line_date=False`, the older Setup behaviour). Lines already right are
-    left alone; delivered lines are never touched. Does not commit."""
-    rows, _ = _reach(db, item_ids, since, buyer_id)
+    `on_line_date=False`, the older Setup behaviour). With `older` the open
+    lines dated before `since` move too, to the prices in force on `since` —
+    the change itself (V-7.18.1). Lines already right are left alone; delivered
+    lines are never touched. Does not commit."""
+    rows, _ = _reach(db, item_ids, None if older else since, buyer_id)
     if not rows:
         return {"updated": 0, "pos": []}
     items = {i.id: i for i in db.query(models.Item).filter(
@@ -389,6 +440,8 @@ def reprice_orders(db, item_ids, since: str | None, buyer_id: str | None = None,
         if not it:
             continue
         on = r.date if on_line_date else today
+        if since and (on or "") < since:
+            on = since
         s = supplier_price(it, sup.get(it.id, []), on)
         b = buyer_price(it, sup.get(it.id, []), buy.get(r.buyer_id, {}).get(it.id, []), on) if r.buyer_id else None
         t = {"unit_value": s["unit_value"], "value_mode": s["value_mode"],

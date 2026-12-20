@@ -142,7 +142,13 @@ def pending_for_item(iid: str, since: str | None = None, db: Session = Depends(g
 
     every = [d for d in ledger.get(iid, {}).get("demands", []) if d["remaining"] > 0]
     open_demands = [d for d in every if since is None or d["date"] >= since]
-    older = sorted({d["po"] for d in every if since is not None and d["date"] < since})
+    old_by_po: dict = {}
+    for d in every:
+        if since is not None and d["date"] < since:
+            e = old_by_po.setdefault(d["po"], {"po": d["po"], "date": d["date"], "boxes": 0})
+            e["boxes"] += d["remaining"]
+            e["date"] = min(e["date"], d["date"])
+    older = sorted(old_by_po)
     by_po: dict = {}
     for d in open_demands:
         e = by_po.setdefault(d["po"], {"po": d["po"], "date": d["date"], "boxes": 0})
@@ -155,11 +161,15 @@ def pending_for_item(iid: str, since: str | None = None, db: Session = Depends(g
         "lines": len(open_demands),
         "boxes": sum(r["boxes"] for r in rows),
         "older": older,
+        # The same, with dates and boxes — what the "also before" tick lists (V-7.18.1).
+        "older_pos": sorted(old_by_po.values(), key=lambda r: (r["date"], r["po"])),
+        "older_boxes": sum(r["boxes"] for r in old_by_po.values()),
     }
 
 
 @router.post("/apply-prices", dependencies=[Depends(_price_write)])
-def apply_prices(item_id: str | None = None, since: str | None = None, db: Session = Depends(get_db)):
+def apply_prices(item_id: str | None = None, since: str | None = None, older: bool = False,
+                 db: Session = Depends(get_db)):
     """Restate still-open order lines at the item master's current price.
 
     Scoped to one product with `item_id`, which is how the item edit form
@@ -170,12 +180,13 @@ def apply_prices(item_id: str | None = None, since: str | None = None, db: Sessi
     With `since` — the day the new price holds from — only orders dated that
     day or later move, each to the price in force on its own date; an order
     dated before it keeps the price before it (V-7.10.2), exactly as the
-    price list's "apply to orders" does.
+    price list's "apply to orders" does. With `older` too, the open orders
+    dated before it move as well, to the price in force on `since` (V-7.18.1).
     """
     since = _since(since)
     if since:
         ids = [item_id] if item_id else [i.id for i in db.query(models.Item.id).all()]
-        out = P.reprice_orders(db, ids, since)
+        out = P.reprice_orders(db, ids, since, older=older)
         db.commit()
         return out
     items = {i.id: i for i in db.query(models.Item).all()}

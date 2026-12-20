@@ -5,12 +5,13 @@ import {
 } from "../../components/ui/index.jsx";
 import {
   useInvoices, usePoList, useItems, useBuyers, useSuppliers, useTransports, usePoLines, useOptions,
-  useDocColumns, useSaveDocColumns,
+  useDocColumns, useSaveDocColumns, useBalanceOrders,
 } from "../../api/hooks.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { useIsMobile } from "../../lib/useIsMobile.js";
 import { docCtx, poCtx } from "../../lib/docCtx.js";
 import { renderDocument, docFullTitle, docMatches, DOC_GROUPS, PREVIEW_CSS, isPoDoc } from "../../lib/docs.js";
+import { isBalanceDoc } from "../../lib/docs/balance.js";
 import { discoverColumns, rulesByDoc, sameColumn } from "../../lib/docColumns.js";
 import { safeHtml } from "../../lib/safeHtml.js";
 import { FitPaper } from "../documents/DocumentsPage.jsx";
@@ -75,11 +76,14 @@ export default function DocColumnsPanel({ leave = null, onLeave = () => {}, onDi
   const transports = useTransports().data;
   const poLines = usePoLines().data;
   const optsData = useOptions().data;
+  /* The four balance orders read every order and invoice (V-7.18.0), not the
+     latest invoice — so their columns, and their preview, are the real ones. */
+  const balq = useBalanceOrders();
   const layout = optsData?.group_layout;
   const packRule = optsData?.packaging_rules;
   const invoices = invq.data || [];
   const pos = poq.data || [];
-  const ready = !!(items && buyers && suppliers && transports && poLines && !invq.isLoading && !poq.isLoading);
+  const ready = !!(items && buyers && suppliers && transports && poLines && !invq.isLoading && !poq.isLoading && !balq.isLoading);
 
   /* Built with no rules at all, so every column is on offer — including the
      ones already hidden. */
@@ -89,7 +93,13 @@ export default function DocColumnsPanel({ leave = null, onLeave = () => {}, onDi
   const orderCtx = useMemo(() => (ready && pos[0] ? poCtx({
     po: pos[0].po, items, buyers, suppliers, poLines, transports, layout, packRule,
   }) : null), [ready, pos, items, buyers, suppliers, poLines, transports, layout, packRule]);
-  const ctxFor = (no) => (isPoDoc(no) ? orderCtx : invCtx);
+  const balCtx = useMemo(() => (ready ? {
+    // Boxes and Volume shows both its copies here — by PO and by invoice —
+    // so the columns of each can be chosen (V-7.18.1).
+    balanceOrders: balq.data || null, SUPPLIERS: suppliers, balanceAllVariants: true,
+    supCode: (sid) => (suppliers || []).find((s) => s.id === sid)?.code || "—",
+  } : null), [ready, balq.data, suppliers]);
+  const ctxFor = (no) => (isBalanceDoc(no) ? balCtx : isPoDoc(no) ? orderCtx : invCtx);
 
   /* Every document's columns. Building forty papers takes a moment, so it is
      done after the panel has drawn rather than holding it up. */
@@ -99,13 +109,13 @@ export default function DocColumnsPanel({ leave = null, onLeave = () => {}, onDi
     const t = setTimeout(() => {
       const out = {};
       DOCS.forEach((no) => {
-        const ctx = isPoDoc(no) ? orderCtx : invCtx;
+        const ctx = ctxFor(no);
         try { out[no] = ctx ? discoverColumns(renderDocument(no, { ...ctx, autoColumns: false })) : []; } catch (e) { out[no] = []; }
       });
       setCatalog(out);
     }, 0);
     return () => clearTimeout(t);
-  }, [ready, invCtx, orderCtx]);
+  }, [ready, invCtx, orderCtx, balCtx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- the rules: saved, and the draft being edited ---- */
   const saved = useDocColumns();
@@ -203,7 +213,7 @@ export default function DocColumnsPanel({ leave = null, onLeave = () => {}, onDi
     if (!preview) return "";
     const ctx = ctxFor(open);
     return ctx ? renderDocument(open, { ...ctx, colRules: draftRules }) : "";
-  }, [preview, open, draftRules, invCtx, orderCtx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preview, open, draftRules, invCtx, orderCtx, balCtx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const commit = (then) => save.mutate([...draft.values()], {
     onSuccess: (data) => {
@@ -234,7 +244,7 @@ export default function DocColumnsPanel({ leave = null, onLeave = () => {}, onDi
   }
 
   const total = draft.size;
-  const sample = (no) => (isPoDoc(no)
+  const sample = (no) => (isBalanceDoc(no) ? "every purchase order and invoice" : isPoDoc(no)
     ? (orderCtx ? `purchase order ${pos[0].po}` : null)
     : (invCtx ? `invoice ${invoices[0].invoice_no}` : null));
 

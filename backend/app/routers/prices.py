@@ -105,7 +105,8 @@ def buyer_list(bid: str, on: str | None = None, db: Session = Depends(get_db)):
     rows = []
     for iid, it in items.items():
         vs = buy.get(iid, [])
-        cur = P.pick(vs)
+        # A typed FOB that a later supplier FOB replaced reads as none (V-7.18.1).
+        cur = P.buyer_version(sup.get(iid, []), vs)
         base = P.supplier_price(it, sup.get(iid, []))
         price = P.buyer_price(it, sup.get(iid, []), vs)
         mode = cur.mode if cur is not None else "none"
@@ -235,7 +236,7 @@ def save_supplier(body: schemas.SupplierPricesIn, db: Session = Depends(get_db),
     P.refresh_masters(db, ids)
     # Orders placed from that day on and still open take the new prices too
     # (V-7.10.2), each at what the lists give its own date.
-    applied = P.reprice_orders(db, ids, day) if body.apply_to_orders else {"updated": 0, "pos": []}
+    applied = P.reprice_orders(db, ids, day, older=body.apply_to_older) if body.apply_to_orders else {"updated": 0, "pos": []}
     db.commit()
     return {"revision": rev.id, "changed": len(changes), "items": ids, "effective": day,
             "repriced": applied["updated"], "pos": applied["pos"]}
@@ -298,7 +299,7 @@ def save_buyer(bid: str, body: schemas.BuyerPricesIn, db: Session = Depends(get_
     db.flush()
     ids = [it.id for it, _ in changes]
     # This buyer's orders from that day on, still open, take the new FOB too.
-    applied = P.reprice_orders(db, ids, day, buyer_id=bid) if body.apply_to_orders else {"updated": 0, "pos": []}
+    applied = P.reprice_orders(db, ids, day, buyer_id=bid, older=body.apply_to_older) if body.apply_to_orders else {"updated": 0, "pos": []}
     db.commit()
     return {"revision": rev.id, "changed": len(changes), "items": ids, "effective": day,
             "repriced": applied["updated"], "pos": applied["pos"]}
@@ -409,7 +410,7 @@ def costing_list(bid: str, db: Session = Depends(get_db)):
     rows = []
     for it in items:
         s = P.supplier_price(it, sup.get(it.id, []))
-        cur = P.pick(buy.get(it.id, []))
+        cur = P.buyer_version(sup.get(it.id, []), buy.get(it.id, []))
         b = P.buyer_price(it, sup.get(it.id, []), buy.get(it.id, []))
         fob = b or s
         pct = float(commission.get(it.supplier_id, 0.0) or 0.0)
@@ -516,8 +517,8 @@ def save_unified(bid: str, body: schemas.UnifiedPricesIn, db: Session = Depends(
 
     updated, pos = 0, set()
     if body.apply_to_orders:
-        for res in (P.reprice_orders(db, sup_ids, day) if sup_ids else None,
-                    P.reprice_orders(db, fob_ids, day, buyer_id=bid) if fob_ids else None):
+        for res in (P.reprice_orders(db, sup_ids, day, older=body.apply_to_older) if sup_ids else None,
+                    P.reprice_orders(db, fob_ids, day, buyer_id=bid, older=body.apply_to_older) if fob_ids else None):
             if res:
                 updated += res["updated"]
                 pos.update(res["pos"])

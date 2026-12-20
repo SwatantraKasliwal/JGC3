@@ -192,6 +192,8 @@ export const reports = {
   // Doc 38 — supply details item wise / supplier wise.
   // params: { mode: "po" | "invoice", supplier_id, date_from, date_to }
   supplyDetails: (params) => apiGet(`/api/reports/supply-details${qs(params)}`),
+  // Docs 36–39 — all four balance orders over every order and invoice (V-7.18.0).
+  balanceOrders: () => apiGet("/api/reports/balance-orders"),
 };
 
 /* Other Reports → Price list (V-7.9.0): the supplier and buyer price lists,

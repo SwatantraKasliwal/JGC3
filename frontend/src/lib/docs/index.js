@@ -45,11 +45,12 @@ import { B_38 } from "./doc38.js";
 import { B_39 } from "./doc39.js";
 import { B_40 } from "./doc40.js";
 import { B_40A } from "./doc40A.js";
-import { buildBalanceReport, despatchSupplierDocs, esc, ewaySupplierDocs, supplierPoDocs } from "./common.js";
+import { despatchSupplierDocs, esc, ewaySupplierDocs, supplierPoDocs } from "./common.js";
 import { SHEET_FONT_CSS } from "../sheetFont.js";
 import { FORM_SKIP, GRID_CSS, downloadDocsExcel, downloadDocsWord, downloadPDF } from "../download.js";
 import { applyColumnsToPart, colKey } from "../docColumns.js";
 import { rangeKey } from "../sequence.js";
+import { balanceFileName, isBalanceDoc } from "./balance.js";
 
 /* The columns Setup → Document columns has hidden or deleted on this paper
    (lib/docColumns.js), taken out of whatever the builder handed back — so the
@@ -172,7 +173,9 @@ export const DOC_GROUPS = [
   /* Costing (35) closes the Post Shipment set (V-7.11.0): it is opened with the
      invoice picked at the head of the page, after the bank's regularisation. */
   { k: "POST", t: "Post Shipment Reports", hint: "Sent after the container sails, incl. bill regularisation for the bank — and the container's costing", docs: ["30", "31", "32", "33", "34", "30A", "40", "40A", "35"] },
-  { k: "OTH", t: "Other Reports", hint: "Supplier details and balance registers", docs: ["23", "38", "36", "37", "39"] },
+  /* The four balance orders (V-7.18.0) read every purchase order and invoice,
+     not the one picked at the head of the page (balance.js). */
+  { k: "OTH", t: "Other Reports", hint: "Supplier details and the balance orders", docs: ["23", "38", "36", "37", "39"] },
 ];
 
 /* Every paper's name, by the number the code (and the links and the saved
@@ -186,8 +189,8 @@ export const DOC_META = {
   "12": "Boxes & volume", "12P": "Boxes & volume", "13": "Export value decl.", "14": "SCOMET", "15": "SDF", "16": "RoDTEP", "16A": "Origin decl. (air)", "17": "Proforma", "18": "Custom invoice",
   "19": "Packing list", "20": "Packing itemwise", "21": "Packaging decl.", "22": "Letter to CHA", "23": "Supplier details", "24": "BL annexure",
   "25": "E-invoice", "26": "Shipping instr.", "26A": "AWB instr. (air)", "27": "VGM", "28": "Cost sheets", "29": "E-way (export)", "30": "Letter to buyer", "30A": "GST documents (second lot)",
-  "31": "Commercial invoice", "32": "Packing", "33": "Packaging decl.", "34": "Container Weight Declaration", "35": "Costing", "36": "Balance, supplier",
-  "37": "Balance, item", "38": "Supply details", "39": "Balance boxes/vol", "40": "Bill regularisation", "40A": "Export request letter",
+  "31": "Commercial invoice", "32": "Packing", "33": "Packaging decl.", "34": "Container Weight Declaration", "35": "Costing", "36": "Supplier Balance Order",
+  "37": "Item Balance Order", "38": "Buyer's Balance Order", "39": "Boxes and Volume Balance Order", "40": "Bill regularisation", "40A": "Export request letter",
 };
 
 /* What a paper is called where its menu head stands over it. */
@@ -231,8 +234,7 @@ export function supplierSplitDocs(no, ctx) {
   try { return fn ? fn(ctx).map((d) => withColumns(no, ctx, d)) : []; } catch (e) { return []; }
 }
 
-function buildOne(no, ctx, report) {
-  if (["36", "37", "38", "39"].includes(no) && report) return withColumns(no, ctx, buildBalanceReport(no, ctx, report));
+function buildOne(no, ctx) {
   return B[no] ? withColumns(no, ctx, B[no](ctx)) : null;
 }
 
@@ -251,16 +253,19 @@ export function documentParts(no, ctx, report) {
      annexures — never the preview converted, which lost the form's layout
      (V-7.10.0). */
   if (split.length) return split.map((d) => ({ name: `${d.code}`, html: d.html, sheets: d.sheets, docName: d.docName, page: d.page }));
-  const out = buildOne(no, ctx, report);
+  const out = buildOne(no, ctx);
   return out ? [{ name: DOC_META[no] || out.name, html: out.html, sheet: out.sheet, sheets: out.sheets, docx: out.docx, page: out.page, docName: out.name }] : [];
 }
 
-export function documentFilename(no, ctx, report) {
-  const out = buildOne(no, ctx, report);
+export function documentFilename(no, ctx) {
+  /* A balance order spans every order and invoice: named after its tab, not
+     after the invoice the page happens to be on. */
+  if (isBalanceDoc(no)) return balanceFileName(no, { variant: ctx?.balanceVariant, supplierId: ctx?.supplierId, supCode: ctx?.supCode });
+  const out = buildOne(no, ctx);
   return fnameFor(out ? out.name : docTitle(no), ctx);
 }
 
-export function hasBuilder(no) { return !!B[no] || ["36", "37", "38", "39"].includes(no); }
+export function hasBuilder(no) { return !!B[no]; }
 
 /* ---- downloads ----
    All three formats come off the same parts, so an Excel, a PDF and a Word copy
@@ -349,8 +354,7 @@ export function downloadSupplierDoc(no, ctx, supplierId, format = "excel") {
 export function renderDocument(no, ctx, report) {
   let out;
   try {
-    if (["36", "37", "38", "39"].includes(no) && report) out = buildBalanceReport(no, ctx, report);
-    else if (B[no]) out = B[no](ctx);
+    if (B[no]) out = B[no](ctx);
     out = withColumns(no, ctx, out);
   } catch (e) { return `<div class="sub">Preview unavailable: ${esc(e.message)}</div>`; }
   return out ? out.html : "";

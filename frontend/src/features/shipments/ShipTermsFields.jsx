@@ -175,13 +175,20 @@ export const ProformaDateField = ({ ship, onSet }) => (
 
 /* 20 feet, 40 feet, 40 HC or LCL (V-7.17.0). A shipment that never chose goes
    in a 20-foot box, so that is what it shows. */
-export const ContainerSizeField = ({ ship, onSet }) => (
-  <Field label="Container size" hint="Printed on the letter to the CHA (“a nominated 1 x 20' FCL shipment”, or “an LCL shipment”), the VGM's container size and the container type ringed on the Container Weight Declaration.">
-    <Select value={containerSize(ship)} onChange={(e) => onSet({ containerSize: e.target.value })} aria-label="Container size">
-      {CONTAINER_SIZES.map((c) => <option key={c.k} value={c.k}>{c.label}</option>)}
-    </Select>
-  </Field>
-);
+/* `only` narrows the list to those keys — Record packing offers 20 Feet,
+   40 Feet and LCL Cargo (V-7.18.1); a shipment already set to another size
+   still shows it, so nothing is changed by opening it. `labels` renames. */
+export const ContainerSizeField = ({ ship, onSet, only, labels = {} }) => {
+  const cur = containerSize(ship);
+  const opts = CONTAINER_SIZES.filter((c) => !only || only.includes(c.k) || c.k === cur);
+  return (
+    <Field label="Container size" hint="Printed on the letter to the CHA (“a nominated 1 x 20' FCL shipment”, or “an LCL shipment”), the VGM's container size and the container type ringed on the Container Weight Declaration.">
+      <Select value={cur} onChange={(e) => onSet({ containerSize: e.target.value })} aria-label="Container size">
+        {opts.map((c) => <option key={c.k} value={c.k}>{labels[c.k] || c.label}</option>)}
+      </Select>
+    </Field>
+  );
+};
 
 export default function ShipTermsFields({ ship, onSet, buyer, show = {} }) {
   // The ports sit in step 2 of the shipment; record packing shows them here.
