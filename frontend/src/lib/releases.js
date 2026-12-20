@@ -7,6 +7,27 @@
 
 export const RELEASES = [
   {
+    version: "7.17.0",
+    date: "2026-12-19",
+    notes: [
+      "Suppliers' Reports → Purchase order is now listed only for an invoice exported under LUT, with the GST declaration and the GST documents it goes with. For any other invoice the note says where to choose Export under LUT.",
+      "Shipment → Record packing asks in the order the office reads it: Buyer, Invoice number, Invoice date, Export under LUT, Proforma number and date, Mode of transport, Port of loading, Ship to port, Deduct boxes from, Shipping mark, Serial (carton) start, Terms of delivery, Terms of payment, Bank, Container size, Exchange rate (RBI), Carting date, Booking number.",
+      "Container size (new) — 20 feet, 40 feet, 40 HC (High Cube) or LCL — on Record packing, and corrected in step 2 of the 3-step shipment. Shipments made before stay 20 feet and print as before.",
+      "The papers follow it: Pre-Shipment → Letter to CHA reads “This is a nominated 1 x 40' FCL shipment” (1 x 40' HC FCL for a high cube), or “This is an LCL shipment” — no “nominated” — for LCL; the VGM's item 7 reads 1x40’FCL, 1x40’HC FCL or LCL; and the Container Weight Declaration rings 20ft, 40ft or 40HC under Container Type (nothing for LCL). Cargo Type stays General.",
+      "Shipment → Edit invoice asks in the same order: Invoice number, Invoice date, Export under LUT, Proforma number and date, Exchange rate (RBI) — now correctable here — Deduct boxes from, Shipping mark, Serial (carton) start.",
+      "3-step shipment, step 1: each supplier's Supplier invoice No. and date come first, then Transporter, Vehicle number, Source and Destination.",
+      "3-step shipment, step 2 by sea: Mode of transport, Port of loading, Ship to port, Shipping bill No. and date, Container No., Seal No., Tare wt, Container size, BL No. and BL date.",
+      "3-step shipment, step 2 by air: Mode of transport, Port of loading, Ship to port, Shipping bill No. and date, Carton dimensions, No. of skids, Skid weight, AWB No. and AWB date — the AWB moves here from step 3, which keeps the airline, the AWB type and the flights. The invoice is marked Shipped as before, once the AWB, the airline and a flight are in.",
+      "Post Shipment Reports: CWD is now listed by its full name, Container Weight Declaration.",
+      "Setup → Items → Edit item: Price changed on (new) sits straight after the FOB price — the day a new purchase or FOB price holds from, today unless you change it. It is used only when a price is changed; Your Ref still shows below once one is.",
+      "Setup → Items → Edit item: a revised price now goes to every pending order for the item, whenever it was placed — not only those dated from the day the price holds from. The tick is on to start with and lists every order it will move; untick it and the open orders keep the price they were placed at. Anything already delivered never moves.",
+      "Pre-Shipment → Proforma: the delivery month is the month the invoice is raised in — an invoice of 21.12.2026 reads DECEMBER 2026 (it used to roll on to the next month after the 20th).",
+      "Fixed: the Excel of the packing lists (Pre-Shipment → Packing list and Packing itemwise, Post Shipment → Packing) printed their last column on pages of their own — a two-page list came out as four. Each prints across one page width again, a shade smaller where it has to; every other paper keeps its scale.",
+      "Fixed: Container Weight Declaration in Word — the ringed choice came out in brackets and bold. It is ringed now, as on the PDF, and set like the others. The four methods stay four even lines, with the stamp and the signature beside them.",
+      "Fixed: Container Weight Declaration — Method 3, the ringed one, stood further right than 1, 2 and 4 and its ring sat on the letters, on screen and in the PDF. The four now start in line and the ring clears the words.",
+    ],
+  },
+  {
     version: "7.16.0",
     date: "2026-12-14",
     notes: [

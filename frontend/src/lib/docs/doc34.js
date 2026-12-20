@@ -1,4 +1,5 @@
-import { CWD_BLUE, CWD_BOX, CWD_CARGO, CWD_CLOSE, CWD_METHOD, CWD_NOTES, CWD_RING, CWD_STATUS, CWD_UNIT, cwd34, esc, fitSheet, formGrid } from "./common.js";
+import { CWD_BLUE, CWD_BOX, CWD_CARGO, CWD_CLOSE, CWD_METHOD, CWD_NOTES, CWD_STATUS, CWD_UNIT, cwd34, cwdRing, esc, fitSheet, formGrid } from "./common.js";
+import { calibriWidth } from "../calibri.js";
 import { SIGN_SRC, STAMP_SRC, imgTag, signImage, stampImage } from "../logo.js";
 import { buildDOCX } from "../docx.js";
 
@@ -37,6 +38,8 @@ const opts = (list, on) => list.map((o) => `<td class="opt${o === on ? " on" : "
 
 export function cwd34Html(ctx) {
   const d = cwd34(ctx);
+  // The container type ringed is the size chosen on record packing (V-7.17.0).
+  const CWD_RING = cwdRing(ctx.inv.ship);
   const party = (lines) => lines.map((l) => `<div class="v">${esc(l)}</div>`).join("");
   const HINT = "Name Address &amp; Phone Number Mandatory for Responsible Entity";
   /* Their head table sets a clear row between one block and the next, so the
@@ -121,6 +124,7 @@ const CW = {
 
 export function cwd34Sheet(ctx, name) {
   const d = cwd34(ctx);
+  const CWD_RING = cwdRing(ctx.inv.ship);
   const G = formGrid(6);
   const { row, gap } = G;
 
@@ -211,15 +215,23 @@ const CWD_PAGE = { w: 11905, h: 16837, top: 720, bottom: 720, left: 612, right: 
 
 export function cwd34Docx(ctx) {
   const d = cwd34(ctx);
+  const CWD_RING = cwdRing(ctx.inv.ship);
   const HINT = "Name Address & Phone Number Mandatory for Responsible Entity";
   const hint = (t) => ({ text: t, bold: true, underline: true, size: 8 });
   const blue = (t) => ({ text: t, bold: true, color: CWD_BLUE, size: 9 });
-  /* A cell cannot be ringed in Word without drawing a shape over it, so the one
-     that applies is bracketed and set bold — the same mark, in what a cell can
-     carry. Their own copy has the carrier ring it by hand. */
-  const ring = (o, on) => (o === on
-    ? { text: `( ${o} )`, bold: true, align: "center", valign: "center" }
-    : { text: o, align: "center", valign: "center" });
+  /* The one that applies is ringed, as on the PDF (V-7.17.0): an oval very
+     nearly as wide as the cell, centred in it and on the line — the word itself
+     set as the others are, not bold. Word sets a cell's text inside the 0.075"
+     it leaves at each side, and the ring is placed from there. */
+  const CELL_PAD = 108;
+  const ring = (o, on, tw) => {
+    if (o !== on) return { text: o, align: "center", valign: "center" };
+    const inner = (tw - 2 * CELL_PAD) / 20;
+    const w = inner * 0.94;
+    return { runs: [{ oval: { w, h: 16, x: (inner - w) / 2 } }, { text: o }], align: "center", valign: "center" };
+  };
+  const RING_ROW = 420;
+  const rings = (list, on) => list.map((o, i) => ring(o, on, CW_TW[i + 1]));
   const mid = (t, extra = {}) => ({ text: t, align: "center", valign: "center", ...extra });
   const party = (lines) => ({ paras: [{ runs: [hint(HINT)] }, ...lines.map((l) => ({ text: l }))] });
   const weight = (v) => mid(`${v}\n${CWD_UNIT}`, { bold: true, size: 10 });
@@ -240,11 +252,13 @@ export function cwd34Docx(ctx) {
       ] },
       { kind: "p", size: 8 },
       { kind: "tbl", grid: CW_TW, borders: "box", rows: [
-        [{ text: "Status:" }, ...CWD_STATUS.map((o) => ring(o, CWD_RING.status)),
-          { runs: [blue("(Please circle where applicable)")], span: 3, valign: "center" }],
-        [{ text: "Cargo Type:" }, ...CWD_CARGO.map((o) => ring(o, CWD_RING.cargo)), { text: "" }],
-        [{ text: "Container Type:" }, ...CWD_BOX.slice(0, 3).map((o) => ring(o, CWD_RING.box)),
-          { paras: [{ text: CWD_BOX[3] }, { text: "Please specify:", size: 6 }] }, { text: "" }],
+        /* The three rows of choices stand tall enough for a ring to clear
+           the rules above and below it. */
+        { height: RING_ROW, cells: [{ text: "Status:", valign: "center" }, ...rings(CWD_STATUS, CWD_RING.status),
+          { runs: [blue("(Please circle where applicable)")], span: 3, valign: "center" }] },
+        { height: RING_ROW, cells: [{ text: "Cargo Type:", valign: "center" }, ...rings(CWD_CARGO, CWD_RING.cargo), { text: "" }] },
+        { height: RING_ROW, cells: [{ text: "Container Type:", valign: "center" }, ...rings(CWD_BOX.slice(0, 3), CWD_RING.box),
+          { paras: [{ text: CWD_BOX[3] }, { text: "Please specify:", size: 6 }] }, { text: "" }] },
         [{ text: "Commodity:" }, { text: d.commodity, span: 5, valign: "center" }],
         [{ text: "Weight:", bold: true }, mid("Container Tare Weight:", { bold: true, size: 10 }),
           mid("Cargo & Packaging\nWeight:", { bold: true, size: 10, span: 2 }),
@@ -262,14 +276,21 @@ export function cwd34Docx(ctx) {
          out to the right of the run, not inside the block below it. Held on a
          table with no rules rather than on tab stops, so the four lines and the
          two scans stay in step wherever the type falls. */
+      /* The stamp and the signature each run down all four rows, as the PDF
+         sets them, so the methods stay four even lines however tall the scans
+         are; the ringed one is set as the others, and its ring drawn round it. */
       { kind: "tbl", grid: CW_METH_TW, borders: "none", rows: CWD_METHOD.map((m, i) => {
         const lead = ["Method of Determining Weight:", "(Please circle where applicable)"][i];
+        const text = `${i + 1}. ${m}`;
         const on = i + 1 === CWD_RING.method;
+        const pad = 7;
+        const first = i === 0;
         return [
           lead ? (i ? { runs: [blue(lead)] } : { text: lead, size: 9 }) : { text: "" },
-          { text: on ? `( ${i + 1}. ${m} )` : `${i + 1}. ${m}`, size: 9, bold: on },
-          on && stamp ? { runs: [{ image: stamp }], align: "center" } : { text: "" },
-          on && sign ? { runs: [{ image: sign }], align: "right" } : { text: "" },
+          // Set from the left of its cell, so the ring starts just before it.
+          on ? { runs: [{ oval: { w: calibriWidth(text, 9) + 2 * pad, h: 14, x: -pad } }, { text, size: 9 }] } : { text, size: 9 },
+          first && stamp ? { runs: [{ image: stamp }], align: "center", valign: "center", vmerge: "start" } : { text: "", vmerge: first ? "start" : "on" },
+          first && sign ? { runs: [{ image: sign }], align: "right", valign: "center", vmerge: "start" } : { text: "", vmerge: first ? "start" : "on" },
         ];
       }) },
       { kind: "p", size: 8 },

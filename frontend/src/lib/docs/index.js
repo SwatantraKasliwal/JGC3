@@ -186,7 +186,7 @@ export const DOC_META = {
   "12": "Boxes & volume", "12P": "Boxes & volume", "13": "Export value decl.", "14": "SCOMET", "15": "SDF", "16": "RoDTEP", "16A": "Origin decl. (air)", "17": "Proforma", "18": "Custom invoice",
   "19": "Packing list", "20": "Packing itemwise", "21": "Packaging decl.", "22": "Letter to CHA", "23": "Supplier details", "24": "BL annexure",
   "25": "E-invoice", "26": "Shipping instr.", "26A": "AWB instr. (air)", "27": "VGM", "28": "Cost sheets", "29": "E-way (export)", "30": "Letter to buyer", "30A": "GST documents (second lot)",
-  "31": "Commercial invoice", "32": "Packing", "33": "Packaging decl.", "34": "CWD", "35": "Costing", "36": "Balance, supplier",
+  "31": "Commercial invoice", "32": "Packing", "33": "Packaging decl.", "34": "Container Weight Declaration", "35": "Costing", "36": "Balance, supplier",
   "37": "Balance, item", "38": "Supply details", "39": "Balance boxes/vol", "40": "Bill regularisation", "40A": "Export request letter",
 };
 
@@ -823,7 +823,8 @@ export const PREVIEW_CSS = `${SHEET_FONT_CSS}
   .docprev .cwd .sk{width:12%;text-align:center;vertical-align:middle;}
   .docprev .cwd .sn{width:30%;text-align:right;vertical-align:middle;}
   .docprev .cwd .ml .opt{text-align:left;padding:0;white-space:nowrap;}
-  .docprev .cwd .ml .opt.on span{display:inline-block;width:auto;padding:0 12px;}
+  .docprev .cwd .ml .opt span{display:inline-block;width:auto;padding:3px 12px;margin-left:-13px;border:1.2px solid transparent;}
+  .docprev .cwd .ml .opt.on span{border-color:#000;border-radius:50%;}
   .docprev .cwd .cwstamp{width:78px;height:auto;}
   .docprev .cwd .cwsign{width:190px;height:auto;}
   .docprev .cwd p{margin:0 0 5px;font-size:13px;}

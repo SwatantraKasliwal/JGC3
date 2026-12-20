@@ -7,7 +7,8 @@ import PackagingSelect, { GroupSelect } from "./PackagingSelect.jsx";
 
      { key, label, hint,
        type: "text" | "number" | "pct" | "select" | "bool" | "multiselect" | "textarea" | "image"
-             | "packaging",
+             | "packaging" | "date",
+       min, max,                      // date: the earliest / latest day it takes
        options: [{ value, label }],   // select / multiselect
        span,                          // columns this field occupies
        allowEmpty: false }            // select must keep a value
@@ -95,6 +96,12 @@ export default function RecordModal({ title, schema, value, onSave, onClose, sav
             </button>
           ))}
         </div>
+      );
+    }
+    if (s.type === "date") {
+      return (
+        <Input className="input-sm" type="date" min={s.min || undefined} max={s.max || undefined}
+          value={f[s.key] ?? ""} onChange={(e) => set(s.key, e.target.value || s.fallback || "")} />
       );
     }
     if (s.type === "textarea") {

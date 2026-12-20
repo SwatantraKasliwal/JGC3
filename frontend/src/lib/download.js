@@ -962,7 +962,12 @@ export const PRINT_CSS = `${SHEET_FONT_CSS}
   /* Each method stands on one line — theirs does, and a ring drawn round a
      phrase that has turned reads as a ring round nothing. */
   .cwd .ml .opt { text-align: left; padding: 0; white-space: nowrap; }
-  .cwd .ml .opt.on span { display: inline-block; width: auto; padding: 0 10px; }
+  /* Every method carries the same room round it, so the ringed one starts
+     where the other three do and its lines are spaced as theirs (V-7.17.0):
+     the ring takes that room, drawn out into the gutter before the run. */
+  .cwd .ml .opt span { display: inline-block; width: auto; padding: 2.5pt 9pt; margin-left: -10pt;
+    border: 1pt solid transparent; }
+  .cwd .ml .opt.on span { border-color: #000; border-radius: 50%; }
   .cwd .cwstamp { width: 62pt; height: auto; }
   .cwd .cwsign { width: 150pt; height: auto; }
   .cwd p { margin: 0 0 4px; font-size: 11pt; }

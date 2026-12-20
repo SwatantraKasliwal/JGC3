@@ -57,6 +57,8 @@ export default function InvoiceEditModal({ inv, onClose }) {
   const [proformaDate, setProformaDate] = useState(inv.ship?.proformaDate || "");
   const [lut, setLut] = useState(lutYes(inv.ship?.lut));
   const [serialStart, setSerialStart] = useState(String(inv.serial_start || ""));
+  // The exchange rate (RBI) given on record packing, corrected here (V-7.17.0).
+  const [rbi, setRbi] = useState(inv.rbi ? String(inv.rbi) : "");
   const [lines, setLines] = useState((inv.lines || []).map((l, i) => ({
     key: l.id || `l${i}`, item_id: l.item_id, supplier_id: l.supplier_id,
     boxes: String(l.boxes ?? ""), packaging: l.packaging || null,
@@ -176,7 +178,7 @@ export default function InvoiceEditModal({ inv, onClose }) {
     {
       id: inv.id,
       body: {
-        invoice_no: invoiceNo, date, serial_start: Number(serialStart) || 0,
+        invoice_no: invoiceNo, date, serial_start: Number(serialStart) || 0, rbi: Number(rbi) || 0,
         allocation,
         // The mark and the proforma, given on record packing (V-7.12.0), and
         // whether it is exported under LUT (V-7.16.0).
@@ -217,10 +219,14 @@ export default function InvoiceEditModal({ inv, onClose }) {
       {/* The invoice's own fields, and the one thing you might add, on a line. */}
       <div className="row wrap" style={{ gap: 12, alignItems: "flex-end", marginBottom: 14 }}>
         <div className="grid-3" style={{ flex: "1 1 min(520px, 100%)" }}>
+          {/* In the order record packing asks them (V-7.17.0). */}
           <Field label="Invoice number"><Input value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></Field>
-          <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="Serial (carton) start" hint="The first carton number on this invoice. Changing it moves every line's numbers by the same amount; each line keeps its place.">
-            <NumberInput value={serialStart} onChange={setSerialStart} placeholder="e.g. 2001" />
+          <Field label="Invoice date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Invoice date" /></Field>
+          <LutField value={lut} onChange={setLut} />
+          <Field label="Proforma number"><Input value={proformaNo} onChange={(e) => setProformaNo(e.target.value)} placeholder="e.g. JG/PI/26-27/014" /></Field>
+          <Field label="Proforma date"><Input type="date" value={proformaDate} onChange={(e) => setProformaDate(e.target.value)} aria-label="Proforma date" /></Field>
+          <Field label="Exchange rate (RBI) ₹/$" hint="The Reserve Bank reference rate on the packing date, as given on record packing.">
+            <NumberInput className="rate" decimal value={rbi} onChange={setRbi} placeholder="e.g. 87.25" />
           </Field>
           <Field label="Deduct boxes from" hint="FIFO clears the oldest open order first. Custom PO comes off the order you choose under each item.">
             <Select value={allocation} onChange={(e) => setAllocation(e.target.value)} aria-label="Deduct boxes from">
@@ -231,9 +237,9 @@ export default function InvoiceEditModal({ inv, onClose }) {
           <Field label="Shipping mark" hint="Just the mark — the papers add NOS and the carton numbers.">
             <Input value={marks} onChange={(e) => setMarks(e.target.value)} placeholder="e.g. GDW" />
           </Field>
-          <Field label="Proforma number"><Input value={proformaNo} onChange={(e) => setProformaNo(e.target.value)} placeholder="e.g. JG/PI/26-27/014" /></Field>
-          <Field label="Proforma date"><Input type="date" value={proformaDate} onChange={(e) => setProformaDate(e.target.value)} aria-label="Proforma date" /></Field>
-          <LutField value={lut} onChange={setLut} />
+          <Field label="Serial (carton) start" hint="The first carton number on this invoice. Changing it moves every line's numbers by the same amount; each line keeps its place.">
+            <NumberInput value={serialStart} onChange={setSerialStart} placeholder="e.g. 2001" />
+          </Field>
         </div>
         <Btn variant={adding ? "ghost" : "teal"} icon={adding ? X : Plus} onClick={() => setAdding((a) => !a)}>
           {adding ? "Close" : "Add an item"}

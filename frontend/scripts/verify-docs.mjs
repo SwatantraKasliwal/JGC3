@@ -671,6 +671,30 @@ group("V-7.12.0", () => {
   check(A, "the LUT prints once given", C.statutoryLine(st.EXPORTER).includes("LUT No. AD27X DT 01.04.2026"));
 });
 
+// V-7.17.0 — the container size reaches the letter to the CHA, the VGM and
+// the CWD, in every copy; the CWD's ring in Word is a ring.
+group("V-7.17.0", () => {
+  const A = "V-7.17.0";
+  const sized = (size) => ctxOf({ ...D, invoices: D.invoices.map((i) => ({ ...i, ship: { ...i.ship, containerSize: size } })) });
+  const c40 = sized("40"), cHc = sized("40HC"), cLcl = sized("LCL");
+  check(A, "22 keeps 1 x 20' where no size was chosen", text(html("22")).includes("This is a nominated 1 x 20' FCL shipment"));
+  check(A, "22 reads 1 x 40' for a 40-foot box", text(html("22", c40)).includes("This is a nominated 1 x 40' FCL shipment"));
+  check(A, "22 reads 1 x 40' HC for a high cube", text(html("22", cHc)).includes("This is a nominated 1 x 40' HC FCL shipment"));
+  check(A, "22 reads an LCL shipment, not nominated", text(html("22", cLcl)).includes("This is an LCL shipment") && !text(html("22", cLcl)).includes("nominated"));
+  check(A, "22's Excel says the same", cells("22", c40).map(String).some((v) => v.includes("1 x 40' FCL")));
+  check(A, "27's item 7 follows the size", text(html("27")).includes("1x20’FCL") && text(html("27", c40)).includes("1x40’FCL")
+    && text(html("27", cHc)).includes("1x40’HC FCL") && !text(html("27", cLcl)).includes("FCL"));
+  const ringed = (h) => [...h.matchAll(/class="opt on"><span>([^<]*)</g)].map((m) => m[1]);
+  check(A, "34 rings 20ft where no size was chosen", ringed(html("34")).includes("20ft"));
+  check(A, "34 rings 40ft for a 40-foot box", ringed(html("34", c40)).includes("40ft") && !ringed(html("34", c40)).includes("20ft"));
+  check(A, "34 rings 40HC for a high cube", ringed(html("34", cHc)).includes("40HC"));
+  check(A, "34 rings no container type for LCL", !ringed(html("34", cLcl)).some((v) => /ft|HC/.test(v)));
+  check(A, "34's cargo type is General", ringed(html("34", c40)).includes("General"));
+  const w34 = JSON.stringify(parts("34", c40)[0].docx);
+  check(A, "34 in Word rings its choices, not in brackets", w34.includes('"oval"') && !w34.includes("( 40ft )") && !w34.includes("( General )"));
+  check(A, "34 is listed by its full name", docs.DOC_META["34"] === "Container Weight Declaration");
+});
+
 // 10 · V-7.13.0 — the supplier PO without its blank column, the shipment
 // details on the custom invoice and the packing lists, the declaration signed
 group("V-7.13.0", () => {
@@ -868,8 +892,8 @@ group("V-7.16.0", () => {
   check(A, "12's Excel keeps both rows", sh12.includes("CAPACITY") && sh12.includes("BALANCE"));
   // Export under LUT is chosen on record packing; its letters follow it.
   check(A, "the GST letters only for an invoice under LUT",
-    ["8B", "8C", "30A"].every((n) => M.docForLut(n, { lut: true }) && !M.docForLut(n, { lut: false }) && !M.docForLut(n, {})));
-  check(A, "the purchase order and the bank's letter either way", ["8A", "40A", "8", "18"].every((n) => M.docForLut(n, {}) && M.docForLut(n, { lut: true })));
+    ["8A", "8B", "8C", "30A"].every((n) => M.docForLut(n, { lut: true }) && !M.docForLut(n, { lut: false }) && !M.docForLut(n, {})));
+  check(A, "the bank's letter either way", ["40A", "8", "18"].every((n) => M.docForLut(n, {}) && M.docForLut(n, { lut: true })));
 });
 
 /* ---- write the papers out ---------------------------------------------------- */

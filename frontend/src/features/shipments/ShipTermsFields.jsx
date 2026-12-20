@@ -2,7 +2,7 @@ import { Plane, Ship, Truck } from "lucide-react";
 import { Field, Input, Select, Seg } from "../../components/ui/index.jsx";
 import { useOptions } from "../../api/hooks.js";
 import { portsFor } from "../../lib/ports.js";
-import { MODES, listFor, lutYes, modeLabel, shipMode } from "../../lib/modes.js";
+import { CONTAINER_SIZES, MODES, containerSize, listFor, lutYes, modeLabel, shipMode } from "../../lib/modes.js";
 
 /* The shipment's terms, picked from the lists kept under Setup → Additional
    settings rather than typed fresh on every invoice — so "FOB MUMBAI" is
@@ -110,15 +110,28 @@ export const bankLines = (b) => {
 };
 
 const last4 = (n) => String(n || "").slice(-4);
+const bookingClean = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-export default function ShipTermsFields({ ship, onSet, buyer, show = {} }) {
+/* Each of the shipment's terms on its own, so a form can set them in the
+   order the office reads them (record packing, V-7.17.0). The default export
+   below lays them out together for the forms that take them as one run. */
+export function TermsField({ ship, onSet }) {
+  const o = useOptions().data || {};
+  const mode = shipMode(ship);
+  return (
+    <ListSelect label="Terms of delivery" value={ship.terms} options={listFor(o, "terms_delivery", mode)} all={o.terms_delivery}
+      mode={mode} onChange={(v) => onSet({ terms: v })} />
+  );
+}
+
+export function PaymentField({ ship, onSet }) {
+  const o = useOptions().data || {};
+  return <ListSelect label="Terms of payment" value={ship.payment} options={o.terms_payment || []} onChange={(v) => onSet({ payment: v })} />;
+}
+
+export function BankField({ ship, onSet }) {
   const o = useOptions().data || {};
   const banks = o.banks || [];
-  const set = (k) => (v) => onSet({ [k]: v });
-  const mode = shipMode(ship);
-  // The ports sit in step 2 of the shipment; record packing shows them here.
-  const withPorts = show.ports !== false;
-
   const bankId = ship.bankId && banks.some((b) => b.id === ship.bankId) ? ship.bankId : (ship.bank ? LEGACY : "");
   const pickBank = (id) => {
     if (id === LEGACY) return;
@@ -127,37 +140,67 @@ export default function ShipTermsFields({ ship, onSet, buyer, show = {} }) {
     if (!b) return;
     onSet({ bankId: b.id, ...bankLines(b), bankAccount: b.account_no || "", bankIfsc: b.ifsc || "" });
   };
+  return (
+    <Field label="Bank" hint="The account the proceeds come in through — Setup → Additional settings → Banks.">
+      <Select value={bankId} onChange={(e) => pickBank(e.target.value)} aria-label="Bank" placeholder="— select —">
+        <option value="">— select —</option>
+        {banks.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.bank_name}{b.branch ? ` — ${b.branch}` : ""}{b.account_no ? ` · A/c …${last4(b.account_no)}` : ""}
+          </option>
+        ))}
+        {bankId === LEGACY && <option value={LEGACY}>{ship.bank} (not on the list)</option>}
+      </Select>
+    </Field>
+  );
+}
 
-  const bookingClean = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const CartingField = ({ ship, onSet }) => (
+  <Field label="Carting date"><Input type="date" value={ship.cartingDate || ""} onChange={(e) => onSet({ cartingDate: e.target.value })} aria-label="Carting date" /></Field>
+);
 
+export const BookingField = ({ ship, onSet }) => (
+  <Field label="Booking number" hint="Letters and digits only.">
+    <Input value={ship.bookingNo || ""} onChange={(e) => onSet({ bookingNo: bookingClean(e.target.value) })} placeholder="e.g. MUM0123456" autoComplete="off" />
+  </Field>
+);
+
+export const ProformaNoField = ({ ship, onSet }) => (
+  <Field label="Proforma number"><Input value={ship.proformaNo || ""} onChange={(e) => onSet({ proformaNo: e.target.value })} placeholder="e.g. JG/PI/26-27/014" /></Field>
+);
+
+export const ProformaDateField = ({ ship, onSet }) => (
+  <Field label="Proforma date"><Input type="date" value={ship.proformaDate || ""} onChange={(e) => onSet({ proformaDate: e.target.value })} aria-label="Proforma date" /></Field>
+);
+
+/* 20 feet, 40 feet, 40 HC or LCL (V-7.17.0). A shipment that never chose goes
+   in a 20-foot box, so that is what it shows. */
+export const ContainerSizeField = ({ ship, onSet }) => (
+  <Field label="Container size" hint="Printed on the letter to the CHA (“a nominated 1 x 20' FCL shipment”, or “an LCL shipment”), the VGM's container size and the container type ringed on the Container Weight Declaration.">
+    <Select value={containerSize(ship)} onChange={(e) => onSet({ containerSize: e.target.value })} aria-label="Container size">
+      {CONTAINER_SIZES.map((c) => <option key={c.k} value={c.k}>{c.label}</option>)}
+    </Select>
+  </Field>
+);
+
+export default function ShipTermsFields({ ship, onSet, buyer, show = {} }) {
+  // The ports sit in step 2 of the shipment; record packing shows them here.
+  const withPorts = show.ports !== false;
   return (
     <>
-      <ListSelect label="Terms of delivery" value={ship.terms} options={listFor(o, "terms_delivery", mode)} all={o.terms_delivery}
-        mode={mode} onChange={set("terms")} />
-      <ListSelect label="Terms of payment" value={ship.payment} options={o.terms_payment || []} onChange={set("payment")} />
+      <TermsField ship={ship} onSet={onSet} />
+      <PaymentField ship={ship} onSet={onSet} />
       {withPorts && <PortFields ship={ship} onSet={onSet} buyer={buyer} />}
-      <Field label="Bank" hint="The account the proceeds come in through — Setup → Additional settings → Banks.">
-        <Select value={bankId} onChange={(e) => pickBank(e.target.value)} aria-label="Bank" placeholder="— select —">
-          <option value="">— select —</option>
-          {banks.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.bank_name}{b.branch ? ` — ${b.branch}` : ""}{b.account_no ? ` · A/c …${last4(b.account_no)}` : ""}
-            </option>
-          ))}
-          {bankId === LEGACY && <option value={LEGACY}>{ship.bank} (not on the list)</option>}
-        </Select>
-      </Field>
+      <BankField ship={ship} onSet={onSet} />
       {show.bankAddr && (
         <Field label="Bank address"><Input value={ship.bankAddr || ""} onChange={(e) => onSet({ bankAddr: e.target.value })} placeholder="GHATKOPAR (E), MUMBAI 400 077 (INDIA)" /></Field>
       )}
-      <Field label="Carting date"><Input type="date" value={ship.cartingDate || ""} onChange={(e) => onSet({ cartingDate: e.target.value })} aria-label="Carting date" /></Field>
-      <Field label="Booking number" hint="Letters and digits only.">
-        <Input value={ship.bookingNo || ""} onChange={(e) => onSet({ bookingNo: bookingClean(e.target.value) })} placeholder="e.g. MUM0123456" autoComplete="off" />
-      </Field>
+      <CartingField ship={ship} onSet={onSet} />
+      <BookingField ship={ship} onSet={onSet} />
       {show.proforma && (
         <>
-          <Field label="Proforma number"><Input value={ship.proformaNo || ""} onChange={(e) => onSet({ proformaNo: e.target.value })} placeholder="e.g. JG/PI/26-27/014" /></Field>
-          <Field label="Proforma date"><Input type="date" value={ship.proformaDate || ""} onChange={(e) => onSet({ proformaDate: e.target.value })} aria-label="Proforma date" /></Field>
+          <ProformaNoField ship={ship} onSet={onSet} />
+          <ProformaDateField ship={ship} onSet={onSet} />
         </>
       )}
     </>
