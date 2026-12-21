@@ -148,8 +148,12 @@ def _otp_reason(user: models.User) -> str | None:
     return None
 
 
-def _issue_session(db: Session, user: models.User, response: Response) -> dict:
+def _issue_session(db: Session, user: models.User, response: Response, request: Request | None = None) -> dict:
     user.last_login = datetime.utcnow()
+    if request is not None:
+        user.last_login_ip = ratelimit.client_ip(request)
+        # Signing in is being active: last active never reads earlier than it.
+        user.last_seen_at, user.last_seen_ip = user.last_login, user.last_login_ip
     lockout.record_success(db, user)   # commits
     db.refresh(user)
     ends = _set_session_cookie(response, create_token(user.id, user.token_version or 1))
@@ -259,7 +263,7 @@ def bootstrap(
         first_name=body.first_name, last_name=body.last_name,
         password_hash=hash_password(body.password),
         role="admin", status="active", access=list(ALL_PERMS),
-        last_login=now,
+        last_login=now, last_login_ip=ratelimit.client_ip(request),
         # The person typing this owns the machine and the mailbox both; making
         # them wait for a code before the system exists yet would only be able
         # to lock them out of it.
@@ -349,7 +353,7 @@ def login(
         return out
 
     audit.write(db, audit.LOGIN_OK, request=request, actor=user, target_id=user.id)
-    return _issue_session(db, user, response)
+    return _issue_session(db, user, response, request)
 
 
 def _warn_owner(user: models.User, tier: str) -> None:
@@ -431,7 +435,7 @@ def verify_otp_code(
         raise
     audit.write(db, audit.OTP_OK, request=request, actor=user, target_id=user.id)
     audit.write(db, audit.LOGIN_OK, request=request, actor=user, target_id=user.id)
-    return _issue_session(db, user, response)
+    return _issue_session(db, user, response, request)
 
 
 @router.post("/resend-otp", response_model=schemas.OtpChallenge)
@@ -487,6 +491,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
         user = db.get(models.User, payload.get("sub"))
         if user:
             user.token_version = (user.token_version or 1) + 1
+            user.last_logout_at = datetime.utcnow()   # Setup -> Activity log
             db.commit()
             audit.write(db, audit.LOGOUT, request=request, actor=user, target_id=user.id)
     _clear_session_cookie(response)

@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import get_db
 from .security import CHALLENGE_PURPOSE, decode_stepup_token, decode_token, session_day_over
-from . import models
+from . import activity, models
 
 
 def _bearer(request: Request) -> str | None:
@@ -83,6 +83,8 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> models.User
         raise HTTPException(403, "This account is not active — ask the admin to approve it")
     if user.hard_locked:
         raise HTTPException(423, "This account is locked — ask the admin to unlock it")
+    # Last seen / last change, for Setup -> Activity log. Never raises.
+    activity.touch(db, user, request)
     # /api/auth/me hands this to the app, which signs out on the dot.
     request.state.session_exp = payload.get("exp")
     return user

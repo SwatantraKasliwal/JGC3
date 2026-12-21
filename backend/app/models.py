@@ -50,6 +50,15 @@ class User(Base):
     access = Column(JSON, nullable=False, default=list)        # ["orders.entry", ...]
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
+    # Setup -> Activity log (V-7.18.2, app/activity.py). All nullable: an
+    # account that has not been seen since the upgrade simply shows blank.
+    last_login_ip = Column(String, nullable=True)
+    last_logout_at = Column(DateTime, nullable=True)   # signed out by hand
+    last_seen_at = Column(DateTime, nullable=True)
+    last_seen_ip = Column(String, nullable=True)
+    last_screen = Column(String, nullable=True)
+    last_action = Column(String, nullable=True)
+    last_action_at = Column(DateTime, nullable=True)
     # Email verification / one-time passcode state
     email_verified = Column(Boolean, nullable=False, default=False)
     email_verified_at = Column(DateTime, nullable=True)

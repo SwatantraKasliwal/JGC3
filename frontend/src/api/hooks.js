@@ -360,6 +360,16 @@ export function useSaveDocColumns() {
 
 // Users — admin only; the query is disabled for everyone else so a
 // non-admin never fires a request the API would refuse.
+/* Setup → Activity log (admin): last sign-in, last seen, last change. */
+export const useActivity = (days, enabled = true) =>
+  useQuery({ queryKey: ["activity", days], queryFn: () => api.audit.activity(days), enabled, placeholderData: keepPreviousData });
+export const useSignIns = (days, enabled = true) =>
+  useQuery({
+    queryKey: ["audit", "auth.login.,auth.logout", days],
+    queryFn: () => api.audit.list({ action: "auth.login.,auth.logout", days, limit: 1000 }),
+    enabled, placeholderData: keepPreviousData,
+  });
+
 export const useUsers = (enabled = true) =>
   useQuery({ queryKey: ["users"], queryFn: api.users.list, enabled });
 

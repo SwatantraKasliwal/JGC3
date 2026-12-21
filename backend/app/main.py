@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI):
                 pass
 
 
-app = FastAPI(title=settings.app_name, version="7.18.1", lifespan=lifespan, **_docs)
+app = FastAPI(title=settings.app_name, version="7.18.2", lifespan=lifespan, **_docs)
 
 # Innermost: what a body may hold is settled before any route reads it.
 app.add_middleware(BodyGuard)
@@ -204,7 +204,7 @@ app.add_middleware(
     # only thing standing between a hostile page and this API, and a wildcard
     # anywhere in that policy is worth removing.
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Step-Up", "X-Requested-With"],
+    allow_headers=["Authorization", "Content-Type", "X-Step-Up", "X-Requested-With", "X-JG-Screen"],
     expose_headers=["Retry-After", "X-Password-Change-Required"],
     max_age=600,
 )

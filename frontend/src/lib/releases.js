@@ -7,6 +7,14 @@
 
 export const RELEASES = [
   {
+    version: "7.18.2",
+    date: "2026-12-21",
+    notes: [
+      "Setup → Activity log (admins only), next to Additional settings: every user's last sign-in — date, time (IST) and IP address — and last sign-out (date and time), when they were last active, the screen they last worked on and the last change they made (e.g. Packing — Invoice · edited), with their sign-ins and failed attempts over the last 7 days to 12 months. Under it, every sign-in, failed attempt and sign-out in that period with its IP address.",
+      "Activity log → ⋮ → Excel downloads both lists, a sheet each (Users, and Sign-ins & sign-outs). The search box and the period narrow the download as they narrow the screen.",
+    ],
+  },
+  {
     version: "7.18.1",
     date: "2026-12-20",
     notes: [

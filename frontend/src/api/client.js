@@ -25,9 +25,18 @@
    are notified rather than the page reloaded, and nothing in flight is lost.
    A 403 carrying X-Password-Change-Required means the account is holding a
    password an admin set and must replace it before anything else opens. */
+import { VIEWS } from "../lib/nav.js";
+
 const BASE = import.meta.env.DEV
   ? (import.meta.env.VITE_API_URL || "").replace(/\/$/, "")
   : "";
+
+/* The open screen's name, off the HashRouter's #/route. */
+function screenLabel() {
+  const path = (window.location.hash || "").replace(/^#/, "").split("?")[0] || "/";
+  const view = VIEWS.find((v) => v.to === path) || VIEWS.find((v) => v.to !== "/" && path.startsWith(v.to + "/"));
+  return (view ? view.label : "").replace(/[^\x20-\x7E]/g, "").slice(0, 80);
+}
 
 const listeners = new Set();
 const passwordChangeListeners = new Set();
@@ -54,6 +63,10 @@ async function request(method, path, body, extraHeaders) {
   /* Marks the call as programmatic. A cross-site form post cannot set it, so
      it is one more thing an attacker cannot forge. */
   headers["X-Requested-With"] = "XMLHttpRequest";
+  /* The screen this call came from, for Setup → Activity log ("last worked
+     on"). ASCII only — a header cannot carry anything else. */
+  const screen = screenLabel();
+  if (screen) headers["X-JG-Screen"] = screen;
 
   const res = await fetch(BASE + path, {
     method,
