@@ -54,6 +54,8 @@ export const users = {
 export const audit = {
   list: (params) => apiGet(`/api/audit${qs(params)}`),
   summary: (days) => apiGet(`/api/audit/summary${qs({ days })}`),
+  // Setup → Activity log: one row per account (V-7.18.2).
+  activity: (days) => apiGet(`/api/audit/activity${qs({ days })}`),
 };
 
 /* Post Shipment → Costing (V-7.11.0) and the price list's dashboard. The

@@ -306,6 +306,7 @@ class AuditRow(ORMModel):
     actor_email: Optional[str] = None
     target_label: Optional[str] = None
     ip: Optional[str] = None
+    user_agent: Optional[str] = None
     outcome: str = "ok"
     detail: Optional[dict] = None
 

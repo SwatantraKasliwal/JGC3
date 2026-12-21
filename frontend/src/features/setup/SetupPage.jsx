@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Layers, Globe, Truck, Route, Users as UsersIcon, Plus, Trash2, AlertTriangle, SlidersHorizontal, Columns3, BadgeCheck } from "lucide-react";
+import { Layers, Globe, Truck, Route, Users as UsersIcon, Plus, Trash2, AlertTriangle, SlidersHorizontal, Columns3, BadgeCheck, Activity } from "lucide-react";
 import {
   Card, CardHead, Btn, Seg, Field, Input, Select, Pill, Mono, EditBtn, Empty, Note, Step, Spinner, ErrorState,
 } from "../../components/ui/index.jsx";
@@ -20,6 +20,7 @@ import RecordModal from "./RecordModal.jsx";
 import AdditionalSettingsPanel from "./AdditionalSettingsPanel.jsx";
 import DocColumnsPanel from "./DocColumnsPanel.jsx";
 import StatutoryPanel from "./StatutoryPanel.jsx";
+import ActivityLogPanel from "./ActivityLogPanel.jsx";
 
 /* Setup — everything you configure once and rarely touch again.
 
@@ -218,12 +219,15 @@ export default function SetupPage() {
           // just before Additional settings since V-7.12.2.
           ["statutory", "Statutory details", BadgeCheck],
           ["additional", "Additional settings", SlidersHorizontal]] : []),
+        // Who signed in when, from where, and what they last worked on (V-7.18.2).
+        ...(isAdmin ? [["activity", "Activity log", Activity]] : []),
       ]} value={tab} onChange={setTab} />
 
       {failed && <Note tone="amber" icon={AlertTriangle}>{failed}</Note>}
 
       {tab === "items" && canItems && <ItemsPanel />}
       {tab === "additional" && (canItems || canParties) && <AdditionalSettingsPanel />}
+      {tab === "activity" && isAdmin && <ActivityLogPanel />}
       {tab === "statutory" && (canItems || canParties) && <StatutoryPanel />}
       {tab === "doccols" && (canItems || canParties) && <DocColumnsPanel onDirty={setColsDirty} leave={leaveTo}
         onLeave={(go) => { if (go) setTabNow(leaveTo); setLeaveTo(null); }} />}
