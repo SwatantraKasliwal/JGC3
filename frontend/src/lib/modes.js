@@ -203,3 +203,13 @@ export const MODE_CHECKLIST = {
   },
 };
 MODE_CHECKLIST.land = MODE_CHECKLIST.water;
+
+/* One ₹/$ rate per invoice (V-7.18.3): the Exchange rate box on the shipment
+   details and the 3-step shipment shows the rate given on record packing /
+   Edit invoice until one is typed there, and the server keeps
+   the two in step on save — so the papers never fall back to a rate nobody
+   entered. */
+export const withRate = (ship, rbi) => ({
+  ...(ship || {}),
+  exRate: ship?.exRate || (Number(rbi) > 0 ? String(rbi) : ""),
+});

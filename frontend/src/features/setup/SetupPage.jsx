@@ -77,6 +77,10 @@ const SUPPLIER_SCHEMA = [
     hint: "Buying commission on this supplier's goods, as a % of the purchase value — e.g. Hansa 3. Left blank, none. Costing and the price list charge it.",
   },
   {
+    key: "processing_pct", label: "Direct processing cost %", type: "pct",
+    hint: "The cost sheet's 3. Direct Cost of Processing, as a % of the value of indigenous raw materials — e.g. Oswin 10, VP / Hansa / Kiran 8, Pushpam 40. Left blank, the cost sheet shows 0 and says it is not set.",
+  },
+  {
     key: "gst_office", label: "GST office", type: "textarea", span: 2,
     hint: "The supplier's GST jurisdictional office, a line to a line — e.g. The Asst Commissioner of UTGST & CGST / Udyog Bhavan, 3rd Floor, / Bhenslore / Kunta / DAMAN. The GST declaration of an export under LUT is addressed to it.",
   },
@@ -119,7 +123,7 @@ const BUYER_SCHEMA = (portOpts) => [
 
 // The add forms start from the same blanks the edit modals save back to, so a
 // field can never exist in one and be missing from the other.
-const BLANK_SUPPLIER = { code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", gst_pct: "", cartons: "Yes", commission_pct: "", gst_office: "" };
+const BLANK_SUPPLIER = { code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", gst_pct: "", cartons: "Yes", commission_pct: "", processing_pct: "", gst_office: "" };
 /* The Yes / No the form shows for what the API keeps as true / false. */
 const supplierForm = (s) => ({ ...s, cartons: s.cartons === false ? "No" : "Yes" });
 const BLANK_BUYER = {
@@ -342,6 +346,12 @@ export default function SetupPage() {
                     onChange={(e) => setSDraft({ ...sDraft, commission_pct: e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1") })} />
                 </Field>
               </div>
+              <div className="grid-3">
+                <Field label="Direct processing cost %" hint="Cost sheet: % of the value of indigenous raw materials — e.g. Oswin 10, VP / Hansa / Kiran 8, Pushpam 40. Blank, not set (0).">
+                  <Input value={sDraft.processing_pct} inputMode="decimal" placeholder="e.g. 8"
+                    onChange={(e) => setSDraft({ ...sDraft, processing_pct: e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1") })} />
+                </Field>
+              </div>
               <Field label="GST office" hint="The supplier's GST jurisdictional office, a line to a line. The GST declaration of an export under LUT is addressed to it.">
                 <textarea className="input" rows={3} style={{ resize: "vertical", fontFamily: "inherit" }}
                   value={sDraft.gst_office} onChange={(e) => setSDraft({ ...sDraft, gst_office: e.target.value })}
@@ -349,7 +359,7 @@ export default function SetupPage() {
               </Field>
               <div>
                 <Btn icon={Plus} disabled={!sDraft.name || createSupplier.isPending} onClick={() => createSupplier.mutate(
-                  { ...EMPTY_SUPPLIER, ...sDraft, gst_pct: gstOf(sDraft.gst_pct), commission_pct: gstOf(sDraft.commission_pct), code: sDraft.code || sDraft.name.slice(0, 2).toUpperCase() },
+                  { ...EMPTY_SUPPLIER, ...sDraft, gst_pct: gstOf(sDraft.gst_pct), commission_pct: gstOf(sDraft.commission_pct), processing_pct: gstOf(sDraft.processing_pct), code: sDraft.code || sDraft.name.slice(0, 2).toUpperCase() },
                   { onSuccess: () => { toast(`Supplier ${sDraft.name} added`); setSDraft(BLANK_SUPPLIER); } },
                 )}>Add supplier</Btn>
               </div>
@@ -363,6 +373,9 @@ export default function SetupPage() {
                   <Pill>{s.code}</Pill>
                   {s.gst_pct != null && <Pill tone="teal">GST {Number(s.gst_pct)}%</Pill>}
                   {s.commission_pct != null && <Pill tone="teal">Commission {Number(s.commission_pct)}%</Pill>}
+                  {s.processing_pct != null
+                    ? <Pill tone="teal">Processing {Number(s.processing_pct)}%</Pill>
+                    : <Pill tone="amber" title="Cost sheet: 3. Direct Cost of Processing shows 0 until it is set">processing % not set</Pill>}
                   {s.cartons === false && <Pill tone="amber">no cartons</Pill>}
                 </div>
                 <div style={{ fontSize: 11.5, color: "var(--faint)", marginTop: 2 }}>{s.place || "—"} · <Mono>{s.gstin || "—"}</Mono></div>

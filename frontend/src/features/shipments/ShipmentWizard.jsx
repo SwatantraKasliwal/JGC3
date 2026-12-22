@@ -10,7 +10,7 @@ import ModeDocs from "./ModeDocs.jsx";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { INV_STATUS_TONE } from "../../lib/constants.js";
 import { transportsFor } from "../../lib/transports.js";
-import { STEP_LABELS, containerDone, shipStepDone, shipMode, modeLabel, splitVessel, withVessel, lutYes } from "../../lib/modes.js";
+import { STEP_LABELS, containerDone, shipStepDone, shipMode, modeLabel, splitVessel, withRate, withVessel, lutYes } from "../../lib/modes.js";
 import { invoiceWeights } from "../../lib/weights.js";
 import { useTransportLoader } from "../../lib/loaderMode.js";
 
@@ -99,7 +99,7 @@ export default function ShipmentWizard({ inv, onClose }) {
 
   // The ship's name and voyage are two boxes (V-7.12.0); an older shipment's
   // one line is read back into them.
-  const [ship, setShip] = useState(() => ({ ...(inv.ship || {}), ...splitVessel(inv.ship) }));
+  const [ship, setShip] = useState(() => ({ ...withRate(inv.ship, inv.rbi), ...splitVessel(inv.ship) }));
   const [skip, setSkip] = useState({ ...(inv.step_skip || {}) });
   const [step, setStep] = useState(1);
   const mode = shipMode(ship);

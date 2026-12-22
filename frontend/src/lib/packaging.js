@@ -6,10 +6,12 @@
      1. the line itself — a type picked under it on the order or the invoice
         (po_lines.packaging / invoice_lines.packaging). An invoice line that
         names none takes what its orders named, when they all agree;
-     2. Packaging by length (Setup → Additional settings) — each packaging
-        type may carry a length: goods longer than it go in that type. Several
-        types may carry one at once (Bundle above 1000 mm, Crate above 3000
-        mm); the longest length an item passes wins;
+     2. Packaging by length (Setup → Additional settings → Shipping Details →
+        Packaging) — each packaging type may carry a length: goods longer than
+        it go in that type. Several types may carry one at once (Bundle above
+        1000 mm, Crate above 3000 mm); the longest length an item passes wins.
+        A length may be kept to some suppliers (V-7.18.3) — Bundles above
+        1200 mm for Hansa and VP only — and then holds for their items alone;
      3. the item — Setup → Items → Packaging ("Cartons" unless set);
      4. the corrugated boxes, which always travel in HDP bundles.
 
@@ -36,10 +38,12 @@ export function lengthMm(v) {
   return m ? Number(m[0]) : null;
 }
 
-/* The rules as the API keeps them — [{type, above_mm}] — whatever shape came
-   in ({rules: […]}, a bare list, or one {type, above_mm}). One per type, each
-   with a length above nil, longest first. `types`, when given, keeps only the
-   types still on the list, in the list's own spelling. */
+/* The rules as the API keeps them — [{type, above_mm, suppliers?}] — whatever
+   shape came in ({rules: […]}, a bare list, or one {type, above_mm}). One per
+   type, each with a length above nil, longest first. `types`, when given,
+   keeps only the types still on the list, in the list's own spelling.
+   `suppliers` is the supplier ids a length is kept to; absent = every
+   supplier; a rule with an empty list reaches nobody and is dropped. */
 export function cleanRules(r, types) {
   const list = Array.isArray(r) ? r : Array.isArray(r?.rules) ? r.rules : r?.type ? [r] : [];
   const canon = types ? Object.fromEntries(types.map((t) => [cleanPack(t)?.toLowerCase(), t])) : null;
@@ -49,17 +53,23 @@ export function cleanRules(r, types) {
     const mm = Number(x?.above_mm);
     if (!name || !Number.isFinite(mm) || mm <= 0) return;
     const type = canon ? canon[name.toLowerCase()] : name;
-    if (type) by.set(type.toLowerCase(), { type, above_mm: mm });
+    const sups = Array.isArray(x?.suppliers) ? [...new Set(x.suppliers.map((s) => String(s || "").trim()).filter(Boolean))].sort() : null;
+    if (type && !(sups && !sups.length)) by.set(type.toLowerCase(), { type, above_mm: mm, ...(sups ? { suppliers: sups } : {}) });
   });
   return [...by.values()].sort((a, b) => b.above_mm - a.above_mm);
 }
 
+/* Whether a rule holds for an item's supplier: a rule kept to some suppliers
+   (V-7.18.3) reaches their items only. */
+export const ruleFor = (rule, item) => !rule?.suppliers
+  || rule.suppliers.includes(item?.supplier_id ?? item?.supplierId);
+
 /* The type the rules give this item — null when none speaks (no rule, no
-   length, or not longer than any limit). */
+   length, not longer than any limit, or the limit kept to other suppliers). */
 export function rulePack(item, rules) {
   const len = lengthMm(item?.length);
   if (len == null) return null;
-  return cleanRules(rules).find((r) => len > r.above_mm)?.type || null;
+  return cleanRules(rules).find((r) => len > r.above_mm && ruleFor(r, item))?.type || null;
 }
 
 export const ownPack = (item) => cleanPack(item?.packaging_type ?? item?.packagingType) || DEFAULT_TYPE;
@@ -109,7 +119,7 @@ export function linePack(item, rules, override, legs, types) {
 export const PACK_WHY = {
   line: "chosen on this line",
   order: "as chosen on the order",
-  rule: "longer than its length in Setup → Additional settings → Packaging by length",
+  rule: "longer than its length in Setup → Additional settings → Shipping Details → Packaging",
   item: "as set on the item (Setup → Items)",
   box: "corrugated boxes travel in HDP bundles",
   default: "cartons unless set",

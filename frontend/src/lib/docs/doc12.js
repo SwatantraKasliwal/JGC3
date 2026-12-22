@@ -1,4 +1,4 @@
-import { BV, CONTAINER_CBM, L, commonOf, ddmm, esc, exRate, fitSheet, hsnText, hsnValue, inr, orderRows, poHeaderList, supplierGst, usd, wbFixed } from "./common.js";
+import { BV, CONTAINER_CBM, L, commonOf, ddmm, esc, exRate, rateNote, fitSheet, hsnText, hsnValue, inr, orderRows, poHeaderList, supplierGst, usd, wbFixed } from "./common.js";
 
 /* GST on a factory's line: its own rate when Setup → Suppliers gives it one,
    otherwise the sheet's 18 %. */
@@ -190,7 +190,7 @@ function boxVolHtml(ctx, blocks, ex, { cols = 16, title, sub, room = true }) {
   const one = rates.length <= 1 ? (rates[0] ?? 0.18) : null;
   const rateTh = one != null ? pctOf(one) : "GST";
   const heads = ["", "HSN", "BOX", "VOLUME", "QUANTITY", "NET WT", "GROSS WT", "Taxable Purchase", rateTh,
-    "Total Pur value", "Taxable Sales (USD)", "Taxable Sales (INR)", rateTh, "Total Sale value", String(ex), "DIFF"];
+    "Total Pur value", "Taxable Sales (USD)", "Taxable Sales (INR)", rateTh, "Total Sale value", ex ? String(ex) : "No rate", "DIFF"];
   return `<div class="title">${title}</div>
     <div class="sub">${sub(one)}</div>
     <table class="wb">
@@ -206,7 +206,7 @@ export const B_12 = (ctx) => {
   const blocks = boxVolBlocks(ctx);
   const html = boxVolHtml(ctx, blocks, ex, {
     title: "SHIPMENT BOXES &amp; VOLUME",
-    sub: (one) => `Invoice ${esc(ctx.inv.invoiceNo)} DT ${ddmm(ctx.inv.date)} · GST ${one != null ? pctOf(one) : "as per supplier"} · Rate @ Rs. ${ex}/$`,
+    sub: (one) => `Invoice ${esc(ctx.inv.invoiceNo)} DT ${ddmm(ctx.inv.date)} · GST ${one != null ? pctOf(one) : "as per supplier"} · ${rateNote(ex, `Rate @ Rs. ${ex}/$`)}`,
   });
   return { name: "Shipment_Boxes_Volume", html, sheet: boxesVolumeSheet(ctx, blocks, ex) };
 };

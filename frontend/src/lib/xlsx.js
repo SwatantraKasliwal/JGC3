@@ -376,10 +376,49 @@ export function printScale(sheet, normal = "base") {
   return Math.max(10, Math.floor((room / px) * 100));
 }
 
+/* ---- the part of a sheet in use ----
+   Their own workbooks show the form and nothing else: every column right of
+   it and every row under it is hidden, so the sheet reads as the paper on a
+   plain ground rather than a table floating in an endless grid. A sheet's area
+   in use runs to its last written cell, merge, stated width, print area and
+   drawn object.
+   `sheet.open` keeps the whole grid showing, for a sheet meant to be typed on. */
+const EMU_PX = 9525;
+function usedArea(sheet, normal) {
+  const rows = sheet.rows || [];
+  let nr = 0, nc = (sheet.widths || []).length;
+  rows.forEach((row, ri) => (row || []).forEach((c, ci) => {
+    if (c == null || c === "") return;
+    nr = Math.max(nr, ri + 1); nc = Math.max(nc, ci + 1);
+  }));
+  for (const m of [...(sheet.merges || []), sheet.printArea].filter(Boolean)) {
+    const end = String(m).split(":").pop().match(/^([A-Z]+)(\d+)$/);
+    if (!end) continue;
+    const col = [...end[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+    nr = Math.max(nr, Number(end[2])); nc = Math.max(nc, col);
+  }
+  // A drawn object reaches as far as its far corner: stated, or measured off
+  // the column widths and row heights it is laid over.
+  const mdw = DIGIT_PX[normal] || 7;
+  const colPx = (i) => Math.round((Number((sheet.widths || [])[i] ?? sheet.defaultColWidth) || 8.43) * mdw) + 5;
+  const rowPx = (i) => ((Number((sheet.heights || [])[i]) || sheet.defaultRowHeight || 15) * 96) / 72;
+  for (const o of [...sheetImages(sheet), ...sheetFrames(sheet)]) {
+    if (o.to) { nc = Math.max(nc, (o.to.col || 0) + 1); nr = Math.max(nr, (o.to.row || 0) + 1); continue; }
+    let c = o.col || 0, left = ((o.colOff || 0) + (Number(o.cx) || 0)) / EMU_PX;
+    while (left > colPx(c) && c < 200) left -= colPx(c++);
+    let r = o.row || 0, down = ((o.rowOff || 0) + (Number(o.cy) || 0)) / EMU_PX;
+    while (down > rowPx(r) && r < 2000) down -= rowPx(r++);
+    nc = Math.max(nc, c + 1); nr = Math.max(nr, r + 1);
+  }
+  return { rows: Math.max(nr, rows.length), cols: Math.max(nc, 1) };
+}
+
 /* ---- turning one sheet's rows into worksheet XML ---- */
-function sheetXml(sheet, styleOf, normal) {
+export function sheetXml(sheet, styleOf, normal) {
   const rows = sheet.rows || [];
   const heights = sheet.heights || [];
+  const shut = !sheet.open;
+  const area = usedArea(sheet, normal);
   const body = rows.map((row, ri) => {
     const r = ri + 1;
     const ht = Number(heights[ri]) > 0 ? ` ht="${Number(heights[ri])}" customHeight="1"` : "";
@@ -413,8 +452,16 @@ function sheetXml(sheet, styleOf, normal) {
       if (!text) return sAttr ? `<c r="${ref}"${sAttr}/>` : "";
       return `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${X(text)}</t></is></c>`;
     }).filter(Boolean).join("");
-    return cells ? `<row r="${r}"${ht}>${cells}</row>` : "";
-  }).filter(Boolean).join("");
+    // Under a sheet that hides what it does not use, an empty row inside the
+    // form is written all the same — left out, it would be hidden with the rest.
+    if (!cells) return shut && r <= area.rows ? `<row r="${r}"${ht}/>` : "";
+    return `<row r="${r}"${ht}>${cells}</row>`;
+  }).filter(Boolean).join("")
+    + (shut ? Array.from({ length: Math.max(0, area.rows - rows.length) }, (_, i) => {
+      const r = rows.length + i + 1;
+      const ht = Number(heights[r - 1]) > 0 ? ` ht="${Number(heights[r - 1])}" customHeight="1"` : "";
+      return `<row r="${r}"${ht}/>`;
+    }).join("") : "");
 
   const widths = sheet.widths || [];
   // A width copied off one of the client's sheets is kept to the character
@@ -433,8 +480,12 @@ function sheetXml(sheet, styleOf, normal) {
       if (i < widths.length) return `<col min="${i + 1}" max="${i + 1}" width="${width(widths[i])}"${cs} customWidth="1"${hid(i)}/>`;
       // Past the stated widths only a hidden column needs an entry.
       return hidden.has(i) ? `<col min="${i + 1}" max="${i + 1}" width="${width(12)}"${cs}${hid(i)}/>` : "";
-    }).join("")}</cols>`
+    }).join("")}`
     : "";
+  // Everything right of the area in use, hidden in one run to the last column.
+  const rest = Math.max(ncols, area.cols) + 1;
+  const tail = shut && rest <= 16384 ? `<col min="${rest}" max="16384" width="0"${cs} hidden="1"/>` : "";
+  const colsXml = cols || tail ? `${cols || "<cols>"}${tail}</cols>` : "";
 
   const merges = (sheet.merges || []).filter(Boolean);
   const mergeXml = merges.length
@@ -452,7 +503,7 @@ function sheetXml(sheet, styleOf, normal) {
   const pr = (sheet.tabColor || page)
     ? `<sheetPr>${sheet.tabColor ? `<tabColor rgb="${X(sheet.tabColor)}"/>` : ""}${page && page.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>`
     : "";
-  const fmtPr = `<sheetFormatPr${sheet.defaultColWidth ? ` defaultColWidth="${sheet.defaultColWidth}"` : ""} defaultRowHeight="${sheet.defaultRowHeight || 15}"/>`;
+  const fmtPr = `<sheetFormatPr${sheet.defaultColWidth ? ` defaultColWidth="${sheet.defaultColWidth}"` : ""} defaultRowHeight="${sheet.defaultRowHeight || 15}"${shut ? ' zeroHeight="1"' : ""}/>`;
   const m = (page && page.margins) || { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
   const margins = `<pageMargins left="${m.left}" right="${m.right}" top="${m.top}" bottom="${m.bottom}" header="${m.header ?? 0.3}" footer="${m.footer ?? 0.3}"/>`;
   /* fitH: 0 fits the sheet to one page across and lets it run on downwards —
@@ -488,7 +539,7 @@ function sheetXml(sheet, styleOf, normal) {
   const rNs = drawn ? ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' : "";
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${rNs}>${pr}<sheetViews>${pane}</sheetViews>${fmtPr}${cols}<sheetData>${body}</sheetData>${mergeXml}${opts}${margins}${setup}${breaks}${drawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${rNs}>${pr}<sheetViews>${pane}</sheetViews>${fmtPr}${colsXml}<sheetData>${body}</sheetData>${mergeXml}${opts}${margins}${setup}${breaks}${drawing}</worksheet>`;
 }
 
 /* The pictures a sheet carries. `image` is one of them, `images` several — a

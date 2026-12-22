@@ -1499,3 +1499,110 @@ test("a sheet printed at a fixed scale is made to fit across the paper (V-7.17.0
   // A hidden column takes no room.
   assert.equal(printScale({ ...pl, hiddenCols: [3] }, "base"), 86);
 });
+
+/* ---- V-7.18.3: one ₹/$ rate per invoice ----------------------------------- */
+import { exRate as exRate7183, rateNote as rateNote7183 } from "../src/lib/docs/common.js";
+import { withRate as withRate7183 } from "../src/lib/modes.js";
+
+test("papers read the rate entered on Edit invoice, never a made-up one", () => {
+  const ctx = (inv) => ({ inv });
+  assert.equal(exRate7183(ctx({ rbi: 91.5, ship: {} })), 91.5);          // the reported bug: printed 92.5
+  assert.equal(exRate7183(ctx({ rbi: 91.5, ship: { exRate: "" } })), 91.5);
+  assert.equal(exRate7183(ctx({ rbi: 91.5, ship: { exRate: "90.75" } })), 90.75);
+  assert.equal(exRate7183(ctx({ rbi: 0, ship: {} })), 0);
+  assert.equal(exRate7183(ctx({ ship: { exRate: "abc" } })), 0);
+  assert.equal(exRate7183(ctx({ rbi: -3, ship: { exRate: -1 } })), 0);
+  assert.equal(rateNote7183(0, "Rate @ Rs. 0/$"), "Rate not entered");
+  assert.equal(rateNote7183(91.5, "Rate @ Rs. 91.5/$"), "Rate @ Rs. 91.5/$");
+});
+
+test("the shipment details' rate box shows the invoice's rate until one is typed", () => {
+  assert.equal(withRate7183({}, 91.5).exRate, "91.5");
+  assert.equal(withRate7183(null, 0).exRate, "");
+  assert.equal(withRate7183({ exRate: "90" }, 91.5).exRate, "90");
+});
+
+/* ---- V-7.18.3: a packaging length kept to some suppliers ------------------ */
+import { cleanRules as cleanRules7183, rulePack as rulePack7183, linePack as linePack7183 } from "../src/lib/packaging.js";
+
+test("a length kept to Hansa and VP reaches only their items", () => {
+  const rules = [{ type: "Bundles", above_mm: 1200, suppliers: ["vp", "hansa"] }];
+  assert.equal(rulePack7183({ length: "1500", supplier_id: "hansa" }, rules), "Bundles");
+  assert.equal(rulePack7183({ length: "1500", supplierId: "vp" }, rules), "Bundles");      // document item
+  assert.equal(rulePack7183({ length: "1500", supplier_id: "oswin" }, rules), null);
+  assert.equal(rulePack7183({ length: "1000", supplier_id: "hansa" }, rules), null);
+  assert.equal(linePack7183({ length: "1500", supplier_id: "oswin" }, rules, null, null, ["Cartons", "Bundles"]).kind, "Cartons");
+  // No list = every supplier, as before.
+  assert.equal(rulePack7183({ length: "1500", supplier_id: "oswin" }, [{ type: "Bundles", above_mm: 1200 }]), "Bundles");
+});
+
+test("the longest length that holds for the item's supplier wins", () => {
+  const rules = [{ type: "Crate", above_mm: 3000, suppliers: ["oswin"] }, { type: "Bundles", above_mm: 1200 }];
+  assert.equal(rulePack7183({ length: "3500", supplier_id: "oswin" }, rules), "Crate");
+  assert.equal(rulePack7183({ length: "3500", supplier_id: "hansa" }, rules), "Bundles");
+});
+
+test("rules keep their suppliers, sorted and once each; an empty list drops the rule", () => {
+  assert.deepEqual(cleanRules7183([{ type: "Bundles", above_mm: 1200, suppliers: ["b", "a", "b", ""] }]),
+    [{ type: "Bundles", above_mm: 1200, suppliers: ["a", "b"] }]);
+  assert.deepEqual(cleanRules7183([{ type: "Bundles", above_mm: 1200, suppliers: [] }]), []);
+});
+
+/* ---- V-7.18.3: cost sheet direct cost = raw materials × supplier's % -------- */
+import { csCosting as csCosting7183 } from "../src/lib/docs/common.js";
+
+test("cost sheet: direct cost of processing is the supplier's % of the raw materials", () => {
+  const ctx = { inv: { rbi: 91.5, ship: {} } };
+  const arr = [{ fobTotal: 10000, valTotal: 759268, boxes: 341 }];
+  const c = csCosting7183(ctx, arr, { processingPct: 8 });       // the client's VP sheet: F20 = F18 × 8 / 100
+  assert.equal(c.purchase, 759268);
+  assert.ok(Math.abs(c.direct - 60741.44) < 1e-6);
+  assert.ok(Math.abs(c.overhead - (915000 - 759268 - 60741.44)) < 1e-6);
+  assert.equal(c.pctSet, true);
+  const none = csCosting7183(ctx, arr, { processingPct: null });  // not set: 0, flagged — never boxes × 16
+  assert.equal(none.direct, 0);
+  assert.equal(none.pctSet, false);
+  assert.equal(csCosting7183(ctx, arr, { processingPct: 0 }).pctSet, true);   // 0 typed is a figure
+});
+
+/* ---- V-7.18.3: the CHA letter's Order Copy is the custom invoice's Buyers Order No ---- */
+import { chaOrderCopy as chaOrderCopy7183, proformaRefOf as proformaRefOf7183 } from "../src/lib/docs/common.js";
+
+test("letter to CHA: Order Copy = the custom invoice's Buyers Order No (the proforma)", () => {
+  const ctx = { inv: { date: "2026-12-30", ship: { proformaNo: "JG/26-P/23", proformaDate: "2026-12-09" } }, buyer: {} };
+  assert.deepEqual(chaOrderCopy7183(ctx), { po: "JG/26-P/23", date: "2026-12-09" });
+  assert.equal(proformaRefOf7183(ctx), "JG/26-P/23 DT 09.12.2026");                  // what the custom invoice prints
+  // No proforma on the invoice: the buyer's order number, as the custom invoice takes it.
+  assert.equal(chaOrderCopy7183({ inv: { date: "2026-12-30", ship: {} }, buyer: { orderNo: "CC-4411" } }).po, "CC-4411");
+});
+
+/* ---- V-7.18.3: custom invoice names PP and PA moulded fittings once ---- */
+import { goodsWrapped as goodsWrapped7183 } from "../src/lib/docs/common.js";
+
+test("custom invoice: PP + PA moulded fittings read PLASTIC (PA & PP) MOULDED FITTINGS", () => {
+  const one = (bands) => goodsWrapped7183(bands.map((key) => ({ key })), 400, 1)[0];
+  assert.equal(one(["mxm", "ppm", "grn"]), "PLASTIC (PP) EXTRUDED PIPES, PLASTIC (PA & PP) MOULDED FITTINGS");
+  // Narrow box: "(PA & PP)" stays on one line.
+  assert.ok(goodsWrapped7183(["mxm", "ppm", "grn"].map((key) => ({ key })), 42, 3).some((l) => l.includes("(PA & PP)")));
+  assert.equal(one(["ppm"]), "PLASTIC (PP) MOULDED FITTINGS");
+  assert.equal(one(["grn", "box"]), "PLASTIC (PA) MOULDED FITTINGS, CORRUGATED BOXES");
+});
+
+/* ---- V-7.18.3: every Excel shows the form and nothing else ---- */
+import { sheetXml as sheetXml7183 } from "../src/lib/xlsx.js";
+
+test("Excel: rows under and columns right of the form are hidden, gaps inside kept", () => {
+  const xml = sheetXml7183({ widths: [10, 12], rows: [["A", "B"], [], ["C", { v: "", s: { b: 1 } }, "D"]], merges: ["A5:E5"], heights: [] }, () => 0);
+  assert.match(xml, /<sheetFormatPr[^>]* zeroHeight="1"/);
+  assert.match(xml, /<col min="6" max="16384" width="0" hidden="1"\/>/);             // past the merge's E
+  assert.match(xml, /<row r="2"\/>/);                                                // blank row inside stays shown
+  assert.match(xml, /<row r="5"\/>/);                                                // merge row written
+  assert.doesNotMatch(xml, /<row r="6"/);
+  // A picture past the cells widens the area; a two-cell one reaches its far corner.
+  const pic = sheetXml7183({ widths: [10], rows: [["A"]], images: [{ data: "x", col: 0, row: 0, to: { col: 7, row: 3 } }] }, () => 0);
+  assert.match(pic, /<col min="9" max="16384"/);
+  assert.match(pic, /<row r="4"\/>/);
+  // A sheet meant to be typed on keeps its grid.
+  const open = sheetXml7183({ open: true, widths: [10], rows: [["A"]] }, () => 0);
+  assert.doesNotMatch(open, /zeroHeight|hidden="1"/);
+});

@@ -11,13 +11,20 @@ const plMarks = (ctx, m) => (airOf(ctx)
 /* The break-up of weights by material is printed only when the consignment
    carries corrugated boxes — it exists to separate the cartons' weight from
    the goods'. Without them the foot carries the signature alone. */
-const withBreakup = (form, bands) => form.breakup && bands.some((b) => b.key === "box");
+/* The break-up of weights at the foot of the customs list (19): on every list
+   by sea (V-7.18.3 — before, only when corrugated boxes were on board), and by
+   air only with corrugated boxes, as the one-page air form has no room for it.
+   It has a line per material the invoice carries, in the order of the
+   client's 19-Packing-List.xlsx (pipes, PP fittings, PA fittings, boxes); the
+   lines add up to TOTAL WEIGHTS, every item being one of the four. */
+const withBreakup = (form, bands, ctx) => form.breakup && (bands.some((b) => b.key === "box") || !airOf(ctx));
+const breakupLines = (bands) => PL_WEIGHTS.filter(([, keys]) => bands.some((b) => keys.includes(b.key)));
 
 /* By air the list is the one page their file is whenever the goods fit — and
    there is no break-up of weights to carry, which only corrugated boxes need.
    Otherwise the two pages of the sea form. */
 export function plLayout(ctx, bands, form) {
-  const one = !!airOf(ctx) && !withBreakup(form, bands)
+  const one = !!airOf(ctx) && !withBreakup(form, bands, ctx)
     && fitsOnePage(packingLayout(bands, { ...form, p1Body: Infinity }).p1.length, PL_ONE_BODY);
   return { one, ...packingLayout(bands, one ? { ...form, p1Body: PL_ONE_BODY } : form) };
 }
@@ -367,14 +374,15 @@ export function packingListSheets(ctx, form) {
   skidLines(g2);
 
   /* ---- the break-up of weights, totalled by material ---------------------- */
-  if (withBreakup(form, bands)) {
+  if (withBreakup(form, bands, ctx)) {
+    const weights = breakupLines(bands);
     const box = (v, st = C.txt, extra = {}) => ({ v, s: { ...st, border: "box", ...extra } });
     g2.row([[3, box("BREAK-UP OF WEIGHTS")], [1, box("NET WT", C.txt, { align: "center" })],
       [1, box("GROSS WT", C.txt, { align: "center" })],
       [4, { f: `Page1!F${forRow}`, s: { ...C.txt, border: "lrt", align: "right" } }]], 12.75);
 
     const first = g2.at() + 1;
-    PL_WEIGHTS.forEach(([label, keys], i) => {
+    weights.forEach(([label, keys], i) => {
       const has = (l) => keys.includes(l.band.key);
       const agg = (col) => {
         const refs = [rangeRefs(lineRuns(p1, PL_TOP, has), col, "Page1"),
@@ -386,7 +394,7 @@ export function packingListSheets(ctx, form) {
       /* The space the list is signed in stands beside the break-up, as one box
          down the four lines of it. */
       const right = i === 0
-        ? [[4, { v: "", s: { ...C.txt, border: "lr" } }, PL_WEIGHTS.length - 1]]
+        ? [[4, { v: "", s: { ...C.txt, border: "lr" } }, weights.length - 1]]
         : [[1, { v: "", s: { ...C.txt, border: "l" } }], ...blank(2),
           [1, { v: "", s: { ...C.txt, border: "r" } }]];
       g2.row([[3, { v: label, s: { ...F, border: edge } }], [1, wt("H")], [1, wt("I")], ...right], 12.75);
@@ -579,7 +587,7 @@ export function packingListHtml(ctx, form) {
   const bf = `<tr class="gd">${td("")}${vl(carry ? carry.head : "", "l", 4)}
     ${vl("BAL B/F…", "k r", 2)}${nm(sum(p1Rows, "netTotal"), 3, "c")}${nm(sum(p1Rows, "grossTotal"), 3, "c")}</tr>`;
 
-  const breakup = PL_WEIGHTS.map(([label, keys]) => {
+  const breakup = breakupLines(bands).map(([label, keys]) => {
     const mine = rows.filter((r) => keys.includes(familyOf(r.it)));
     return `<tr>${vl(label, "lf rt0", 3)}${nm(sum(mine, "netTotal"), 3, "lf rt0 c")}
       ${nm(sum(mine, "grossTotal"), 3, "lf rt0 c")}${td("", "lf rt0", 4)}</tr>`;
@@ -590,7 +598,7 @@ export function packingListHtml(ctx, form) {
   /* The foot of page 2: the break-up of weights beside the signature, or — in
      the item-wise book, whose make-up is on the tabs behind it — the empty box
      its file rules there instead. */
-  const foot = withBreakup(form, bands)
+  const foot = withBreakup(form, bands, ctx)
     ? `<tr>${vl("BREAK-UP OF WEIGHTS", "bx", 3)}${vl("NET WT", "bx c")}${vl("GROSS WT", "bx c")}
         ${vl(forLine, "sg lrt r", 4)}</tr>
       ${breakup}

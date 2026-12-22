@@ -58,7 +58,9 @@ export default function InvoiceEditModal({ inv, onClose }) {
   const [lut, setLut] = useState(lutYes(inv.ship?.lut));
   const [serialStart, setSerialStart] = useState(String(inv.serial_start || ""));
   // The exchange rate (RBI) given on record packing, corrected here (V-7.17.0).
-  const [rbi, setRbi] = useState(inv.rbi ? String(inv.rbi) : "");
+  // The invoice's one ₹/$ rate (V-7.18.3): an older invoice whose rate was
+  // typed only on the shipment details shows that one here.
+  const [rbi, setRbi] = useState(inv.rbi ? String(inv.rbi) : (Number(inv.ship?.exRate) > 0 ? String(inv.ship.exRate) : ""));
   const [lines, setLines] = useState((inv.lines || []).map((l, i) => ({
     key: l.id || `l${i}`, item_id: l.item_id, supplier_id: l.supplier_id,
     boxes: String(l.boxes ?? ""), packaging: l.packaging || null,

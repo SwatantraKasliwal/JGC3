@@ -146,7 +146,20 @@ export function fobPerPiece(it) {
    out when it converts a document into a worksheet.                        */
 
 /* ---- shared derived data ---- */
-export function exRate(ctx) { return Number(ctx.inv.ship?.exRate) || 92.5; }
+/* The invoice's ₹/$ rate: one figure, as it was entered (V-7.18.3). The
+   shipment details' rate when one is typed there, else the rate given on
+   record packing / Edit invoice (`rbi`) — the server keeps the two in step on
+   every save, so they differ only on an invoice untouched since before that,
+   whose papers keep the rate they were printed at. Nothing entered → 0, never
+   a made-up figure: the rupee columns then read 0 and the heading says the
+   rate is not entered (`rateNote`). */
+export function rateOf(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+export function exRate(ctx) { return rateOf(ctx.inv.ship?.exRate) || rateOf(ctx.inv.rbi); }
+/* A heading's rate words, or "Rate not entered" when the invoice has none. */
+export function rateNote(ex, words) { return ex ? words : "Rate not entered"; }
 
 /* ---- by air ----------------------------------------------------------------
    An air consignment (ship.mode "air", Docs/JG_Air_Docs) prints on the same
@@ -465,6 +478,16 @@ function citedOrders(ctx) {
    against the invoice date, else the run of purchase orders. */
 export const proformaNoOf = (ctx) => ctx.inv.ship?.proformaNo || ctx.buyer.orderNo || "";
 export const proformaDateOf = (ctx) => ctx.inv.ship?.proformaDate || ctx.inv.date;
+/* The letter to the CHA's "Order Copy" number and date — the same order the
+   custom invoice gives as "Buyers Order No:" (proformaRefOf). */
+export function chaOrderCopy(ctx) {
+  const no = proformaNoOf(ctx);
+  if (no) return { po: no, date: proformaDateOf(ctx) || "" };
+  const orders = Object.entries(citedOrders(ctx)).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  if (!orders.length) return null;
+  return { po: orders.map(([n]) => n).join(", "), date: orders[0][1], dates: orders.map(([, d]) => d) };
+}
+
 export function proformaRefOf(ctx) {
   const no = proformaNoOf(ctx), d = proformaDateOf(ctx);
   return no ? `${no}${d ? ` DT ${ddmm(d)}` : ""}` : poHeaderList(ctx);
@@ -3163,11 +3186,21 @@ export const orderBox = (orderRef, otherRef, width, always = false) => (otherRef
   ? { orders: [...wrapEven(orderRef, width, 2), "", ""], label2: "Other Reference(s):", other: otherRef || "" }
   : { orders: wrapEven(orderRef, width, 4), label2: "", other: "" });
 
+/* Both kinds of moulded fittings on one invoice are named once (V-7.18.3) —
+   "PLASTIC (PA & PP) MOULDED FITTINGS" — rather than as two entries. */
+export const CI_MOULDED_BOTH = "PLASTIC (PA & PP) MOULDED FITTINGS";
+/* Wrapped as one word, so a box never breaks "(PA & PP)" over two lines. */
+const PA_PP = "(PA & PP)", PA_PP_WORD = "(PA_&_PP)";
+
 export function goodsWrapped(bands, width, lines) {
+  const both = bands.some((b) => b.key === "ppm") && bands.some((b) => b.key === "grn");
   const seen = [];
-  bands.forEach((b) => { const t = CI_DESCRIBE[b.key]; if (t && !seen.includes(t)) seen.push(t); });
+  bands.forEach((b) => {
+    const t = both && (b.key === "ppm" || b.key === "grn") ? CI_MOULDED_BOTH : CI_DESCRIBE[b.key];
+    if (t && !seen.includes(t)) seen.push(t);
+  });
   // Spread over the lines evenly, so a long list is squeezed evenly too.
-  return wrapEven(seen.join(", "), width, lines);
+  return wrapEven(seen.join(", ").replace(PA_PP, PA_PP_WORD), width, lines).map((l) => l.replace(PA_PP_WORD, PA_PP));
 }
 
 /* An entry that is all digits is a figure on their sheets rather than a label —
@@ -4161,9 +4194,12 @@ export function cha22Rows(ctx) {
   const parties = chaParties(ctx, rows);
   const deliv = Math.max(3, parties.length);
   const notes = CHA_NOTES(ctx);
-  // The order the shipping bill is raised against, and when it was placed.
-  const po = Object.entries(citedOrders(ctx)).map(([no, date]) => ({ po: no, date }))
-    .sort((x, y) => String(x.date).localeCompare(String(y.date)))[0];
+  /* "Order Copy": the buyer's order the custom invoice names as its "Buyers
+     Order No:" (proformaRefOf) — the proforma number and date given on record
+     packing / Edit invoice, else the buyer's order number (V-7.18.3; it used
+     to be the oldest PO the boxes cleared). An invoice with neither falls back
+     as the custom invoice does: the purchase orders, oldest first. */
+  const po = chaOrderCopy(ctx);
   const invDt = ddmm(ctx.inv.date);
   // Their sheet prints the weights plain, to three places and no separator.
   const wt = (v, k) => Number(v || sum(rows, k) || 0).toFixed(3);
@@ -4233,7 +4269,7 @@ export function cha22Rows(ctx) {
     R([1, "", "ltb b c m"], [1, "", "-"], [3, "", "t"], [6, "", "r b"]),
     R([1, "X", "lrtb b c m", 1], [1, "Order Copy", "-"], [3, po?.po || "", "b"],
       [1, "X", "lrtb b c m"], [1, "B/L Instruction", "-"], [4, "will Follow", "rb"]),
-    R([1, "", CHA_HELD], [1, "Date", "-"], [3, po ? ddmm(po.date) : "", "tb"], [6, "", "r b"]),
+    R([1, "", CHA_HELD], [1, "Date", "-"], [3, po ? (po.dates || [po.date]).map(ddmm).join(", ") : "", "tb"], [6, "", "r b"]),
     R([1, "", "lt b c m"], [1, "", "-"], [3, "", "t"], [1, "", "lrtb b c m"], [5, "Other Documents", "lr"]),
     R([1, "X", "lrtb b c m"], [4, "Packaging Declaration", "l"], [6, "", "r b"]),
     R([11, "", "lrb"]),
@@ -5151,15 +5187,23 @@ export function csStyle(spec) {
 
 export const csClass = (spec) => chaClass(spec);
 
-/* One factory's costing, on the model the costing report keeps (35): what the
-   goods realise in rupees, what they were bought for, the cartons they travel
-   in, and the overhead and profit that make up the difference. */
-export function csCosting(ctx, arr) {
+/* One factory's costing, as the client's cost sheets work it
+   (Docs/Jaikvin Process/Numbering/28-Cost-Sheets.xlsx): what the goods realise
+   in rupees (F15), the indigenous raw materials — what they were bought for
+   (F18) — the direct cost of processing as the supplier's % of those (F20 =
+   F18 × n / 100; Setup → Suppliers → Direct processing cost %, V-7.18.3), and
+   the overhead and profit that make up the difference (F22 = F15 − F18 − F20).
+   A supplier with no % set costs 0 here and `pctSet` is false, so the sheet
+   says so instead of printing a made-up figure (it was boxes × ₹16). */
+export function csCosting(ctx, arr, sp) {
   const ex = exRate(ctx);
   const fob = sum(arr, "fobTotal") * ex;
   const purchase = sum(arr, "valTotal");
-  const direct = sum(arr, "boxes") * 16;
-  return { fob, purchase, direct, overhead: fob - purchase - direct };
+  const raw = sp?.processingPct;
+  const pctSet = raw != null && raw !== "" && Number.isFinite(Number(raw)) && Number(raw) >= 0;
+  const pct = pctSet ? Number(raw) : 0;
+  const direct = (purchase * pct) / 100;
+  return { fob, purchase, pct, pctSet, direct, overhead: fob - purchase - direct };
 }
 
 /* One sheet's worth of the form, for one factory. */
@@ -5173,7 +5217,7 @@ const csInvoice = (ctx, sp) => {
 export function cs28Rows(ctx, sp, arr) {
   const R = (...cells) => ({ cells });
   const H = (h, ...cells) => ({ cells, h });
-  const c = csCosting(ctx, arr);
+  const c = csCosting(ctx, arr, sp);
   const money = (n) => `₹ ${num(n, 2)}`;
   const hsn = [...new Set(arr.map((r) => hsnText(r.it)).filter(Boolean))].join(", ");
   const goods = packingGoods(PL_BANDS
@@ -5181,9 +5225,9 @@ export function cs28Rows(ctx, sp, arr) {
     .map(([key]) => ({ key })));
   // Two lines to a box, as their sheet rules them: the label over its second
   // line, and the figure against the first.
-  const pair = (a, b, v) => [
+  const pair = (a, b, v, v2 = "") => [
     R([5, a, "lrt g"], [5, v, "lrt l g"], [2, "", "- g"]),
-    R([5, b, "lrb g"], [5, "", "lrb l g"], [2, "", "- g"]),
+    R([5, b, "lrb g"], [5, v2, "lrb l g"], [2, "", "- g"]),
   ];
   const head = (title) => [
     R([1, "No", "lrt g"], [2, "Name of Materials", "lrt g"], [1, "Country of", "lrt g"],
@@ -5210,7 +5254,8 @@ export function cs28Rows(ctx, sp, arr) {
     R([5, "FOB Price / Ex-Work Price of Product", "lrtb g"], [5, money(c.fob), "lrtb l"], [2, "", "- g"]),
     ...pair("1. Value of imported / undetermined : Origin", "    raw material", "NIL"),
     ...pair("2. Value of indigenous Raw Materials :", "", money(c.purchase)),
-    ...pair("3. Direct Cost of Processing", "", money(c.direct)),
+    ...pair("3. Direct Cost of Processing", "", money(c.direct),
+      c.pctSet ? "" : "Not set — Setup → Suppliers → Direct processing cost %"),
     ...pair("4. Overhead & Indirect Cost of Processing", "    Including Profit", money(c.overhead)),
     R([12, "", "t g"]),
     R([12, "(A) Details of Raw Materials of Imported / Undetermined Origin", "- g"]),

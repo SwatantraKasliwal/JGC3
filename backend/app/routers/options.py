@@ -222,7 +222,8 @@ def save_group_layout(body: LayoutBody, db: Session = Depends(get_db)):
 
 @router.put("/packaging-rules", dependencies=[Depends(_write_items)])
 def save_packaging_rules(rules: list = Body([], embed=True), db: Session = Depends(get_db)):
-    """[{type, above_mm}] — one length per packaging type on the list."""
+    """[{type, above_mm, suppliers?}] — one length per packaging type on the
+    list; `suppliers` (ids) keeps it to those suppliers' items, absent = all."""
     return {"rules": options.save_pack_rules(db, rules)}
 
 

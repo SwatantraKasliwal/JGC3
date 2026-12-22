@@ -203,7 +203,7 @@ export function customsInvoiceSheets(ctx) {
       [4, mirror ? { f: "Page1!B24", s: { ...C.txt, border: "lr", align: "left" } }
         : { v: desc2[0], s: { ...C.txt, border: "lr", align: "left" } }],
       ...blank(2, { ...C.txt, border: "lr" }),
-      [2, { v: `EX. RATE @ Rs.${num(ex)}`, s: { ...C.txt, border: "lr", align: "center" } }],
+      [2, { v: (ex ? `EX. RATE @ Rs.${num(ex)}` : "EX. RATE NOT ENTERED"), s: { ...C.txt, border: "lr", align: "center" } }],
       // Page 2 has no third line here (its row 25 is the balance brought
       // forward), so the LUT's date joins its number.
       ...gstHead(mirror ? 3 : 1)], 12.75);
@@ -635,7 +635,7 @@ export function customsInvoiceHtml(ctx) {
     <tr>${td(esc(mk[0]), "lr")}${td(esc(`${packagesText(ctx, rows)} CONTAINING`), "l lr", 4)}
       ${td(esc(`${priced} IN US$`), "c lr", 2)}${td(esc(`${priced} IN INR`), "c lr", 2)}${gstHeadH(0)}</tr>
     <tr>${td(esc(mk[1]), "lr")}${td(esc(desc2[0]), "l lr", 4)}${td("", "lr")}${td("", "lr")}
-      ${td(esc(`EX. RATE @ Rs.${num(ex)}`), "c lr", 2)}${gstHeadH(1)}</tr>
+      ${td(esc((ex ? `EX. RATE @ Rs.${num(ex)}` : "EX. RATE NOT ENTERED")), "c lr", 2)}${gstHeadH(1)}</tr>
     <tr>${td(esc(mk[2]), "lr")}${td(esc(desc2[1]), "l lr", 4)}${td("", "lr").repeat(4)}${gstHeadH(2)}</tr>`;
 
   let lastLenH = false;
