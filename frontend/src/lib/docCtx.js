@@ -89,6 +89,9 @@ export const docSupplier = (s) => ({
   gstPct: s.gst_pct ?? null,
   // The GST office the LUT's GST declaration is addressed to (V-7.14.0).
   gstOffice: s.gst_office || "",
+  /* The cost sheet's direct cost of processing, % of the raw materials'
+     value (V-7.18.3); null = not set. */
+  processingPct: s.processing_pct ?? null,
 });
 
 /* The supplier PO's "Your Ref" (V-7.10.1): the reference given with the

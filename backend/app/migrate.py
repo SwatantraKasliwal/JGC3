@@ -205,7 +205,7 @@ def _backfill_line_serials(conn) -> int:
     return done
 
 
-from .calc import STANDARD_BPC, standard_boxes  # noqa: E402  (V-7.12.0)
+from .calc import STANDARD_BPC, standard_boxes, default_processing_pct  # noqa: E402  (V-7.12.0, V-7.18.3)
 
 
 def _done(conn, key: str) -> bool:
@@ -250,6 +250,26 @@ def _backfill_supplier_commission(conn) -> int:
             continue
         if sid in have and have[sid] is None and 0 <= pct <= 100:
             conn.execute(text("UPDATE suppliers SET commission_pct = :p WHERE id = :i"), {"p": pct, "i": sid})
+            done += 1
+    _mark_done(conn, key)
+    return done
+
+
+def _backfill_processing_pct(conn) -> int:
+    """Give each supplier the direct processing cost % the client's cost sheets
+    use (V-7.18.3) — Oswin 10, VP / Hansa / Kiran 8, Pushpam 40 — once, and
+    only where none is set. A supplier the sheets do not name stays unset."""
+    key = "migr_v7183_processing_pct"
+    if _done(conn, key):
+        return 0
+    sups = conn.execute(text("SELECT id, code, name, processing_pct FROM suppliers")).all()
+    if not sups:
+        return 0                     # nothing to fill yet — try again next boot
+    done = 0
+    for sid, code, name, have in sups:
+        pct = default_processing_pct(f"{code or ''} {name or ''}")
+        if have is None and pct is not None:
+            conn.execute(text("UPDATE suppliers SET processing_pct = :p WHERE id = :i"), {"p": pct, "i": sid})
             done += 1
     _mark_done(conn, key)
     return done
@@ -390,6 +410,9 @@ def run_migrations() -> list[str]:
             moved = _backfill_supplier_commission(conn)
             if moved:
                 applied.append(f"suppliers.commission_pct×{moved}")
+            costed = _backfill_processing_pct(conn)
+            if costed:
+                applied.append(f"suppliers.processing_pct×{costed}")
             if "items" in live_tables:
                 filled = _backfill_standard_boxes(conn)
                 if filled:

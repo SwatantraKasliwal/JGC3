@@ -7,6 +7,21 @@
 
 export const RELEASES = [
   {
+    version: "7.18.3",
+    date: "2026-12-22",
+    notes: [
+      "Fixed: the exchange rate. Every paper uses the rate entered on Record packing or Edit invoice — Boxes & volume printed 92.5 when 91.5 was entered. Step 3 of the 3-step shipment and Pre-Shipment → Shipment details now show that rate too, instead of an empty box. Change the rate in either place and both are updated. With no rate entered, the papers print “Rate not entered” instead of a made-up figure.",
+      "Setup → Additional settings → Shipping Details: one table in place of the separate lists. Services — Terms of delivery, Port of loading and Ship to port, each with Water / Air / Land ticks and + Add. Packaging — the packaging types, their By length and a column for each supplier. Rename a row by typing over it; ticks save as they are made.",
+      "Packaging by length can be set for chosen suppliers only — e.g. 1200 mm for Hansa and VP. Only those suppliers' items are packed by it, and their supplier reports show it; every other supplier keeps Setup → Items' packaging. With every supplier ticked, it applies to all of them, as before.",
+      "Setup → Suppliers → Direct processing cost % (new): Oswin 10 %, VP 8 %, Hansa 8 %, Kiran 8 %, Pushpam 40 % are filled in already. The cost sheet's Direct cost of processing = value of indigenous raw materials × that %, in the preview and the Excel — it was ₹16 a box. A supplier with no % shows 0 and the note “Not set”, and the supplier list marks it “processing % not set”.",
+      "Pre-Shipment → Letter to CHA: Order Copy is the custom invoice's Buyers Order No. (the proforma number and date).",
+      "Custom invoice: an invoice with both PP and PA moulded fittings reads PLASTIC (PA & PP) MOULDED FITTINGS, once, and never split across two lines.",
+      "Pre-Shipment → Packing list: the break-up of weights is back on every sea packing list, with or without corrugated boxes. It shows one line for each kind of goods on the invoice (extruded pipes, PP moulded, PA moulded, boxes), with net and gross weights that add up to TOTAL WEIGHTS.",
+      "Every Excel download shows the form and nothing else: the rows under it and the columns to its right are hidden, as on the office's own files, so the sheet is blank around the table. Right-click → Unhide brings them back.",
+      "Fixed: on a phone, Setup → Additional settings could be scrolled sideways past the page, and the “mode?” tag sat on top of the Water tick.",
+    ],
+  },
+  {
     version: "7.18.2",
     date: "2026-12-21",
     notes: [

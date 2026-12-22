@@ -248,11 +248,12 @@ def create_invoice(body: schemas.InvoiceCreate, db: Session = Depends(get_db)):
     # A line's packaging must be a type on the list, in its spelling (V-7.10.2).
     for l in body.lines:
         l.packaging = options.pack_name(db, l.packaging)
+    rbi, ship = calc.one_rate(body.rbi, calc.clean_ship(body.ship or {}))
     inv = models.Invoice(
         invoice_no=body.invoice_no, date=body.date, buyer_id=body.buyer_id,
-        rbi=body.rbi, serial_start=body.serial_start,
+        rbi=rbi, serial_start=body.serial_start,
         packing_transports=body.packing_transports or {},
-        vehicles={}, ship=calc.clean_ship(body.ship or {}), step_skip={},
+        vehicles={}, ship=ship, step_skip={},
         allocation=body.allocation,
     )
     inv.lines = _freeze_prices(db, _resolve_allocation(db, body.allocation, _in_sequence(db, body.lines)))
@@ -294,6 +295,14 @@ def update_invoice(iid: str, body: schemas.InvoiceUpdate, db: Session = Depends(
     held = {l.item_id: f for l, f in zip(inv.lines, calc.line_serial_froms(inv.lines, old_base))}
     if "ship" in data:
         data["ship"] = calc.clean_ship(data["ship"] or {})
+    # The invoice's one ₹/$ rate, kept in step across its two boxes (V-7.18.3).
+    if "rbi" in data or "ship" in data:
+        rbi, ship = calc.one_rate(data.get("rbi", inv.rbi), data.get("ship", inv.ship),
+                                  inv.rbi, inv.ship)
+        if rbi != data.get("rbi", inv.rbi):
+            data["rbi"] = rbi
+        if ship != (data.get("ship", inv.ship) or {}):
+            data["ship"] = ship
     for k, v in data.items():
         setattr(inv, k, v)
     # A new serial start moves every allotted number by the same amount, so

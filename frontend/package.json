@@ -1,7 +1,7 @@
 {
   "name": "jaikvin-frontend",
   "private": true,
-  "version": "7.18.2",
+  "version": "7.18.3",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -445,11 +445,29 @@ def _num_mm(v):
     return int(mm) if mm.is_integer() else mm
 
 
-def clean_pack_rules(value, types: list[str]) -> list[dict]:
-    """[{"type": <a packaging type, in the list's spelling>, "above_mm": n}],
-    one per type, shortest length first. Accepts the list itself, {"rules":
-    [...]}, or a single {"type", "above_mm"}. A type no longer on the list, or
-    a length that is not a number above nil, is dropped."""
+def _rule_suppliers(v, known: set[str] | None):
+    """A rule's suppliers (V-7.18.3): the supplier ids it is kept to, or None
+    for every supplier — absent, null, or not a list. `known`, when given,
+    drops ids no longer on Setup → Suppliers. A list left empty is returned
+    empty: the rule then reaches nobody and is dropped."""
+    if not isinstance(v, list):
+        return None
+    out = []
+    for x in v[:MAX_ENTRIES]:
+        sid = str(x or "").strip()[:64]
+        if sid and sid not in out and (known is None or sid in known):
+            out.append(sid)
+    return out
+
+
+def clean_pack_rules(value, types: list[str], known_suppliers: set[str] | None = None) -> list[dict]:
+    """[{"type": <a packaging type, in the list's spelling>, "above_mm": n,
+    "suppliers": [ids]}], one per type, shortest length first. Accepts the list
+    itself, {"rules": [...]}, or a single {"type", "above_mm"}. A type no
+    longer on the list, or a length that is not a number above nil, is
+    dropped. "suppliers" (V-7.18.3) keeps the length to those suppliers' items;
+    a rule without it holds for every supplier, one with none ticked is
+    dropped."""
     if isinstance(value, dict) and isinstance(value.get("rules"), list):
         raw = value["rules"]
     elif isinstance(value, list):
@@ -465,8 +483,9 @@ def clean_pack_rules(value, types: list[str]) -> list[dict]:
             continue
         name = canon.get(re.sub(r"\s+", " ", str(r.get("type") or "")).strip().lower())
         mm = _num_mm(r.get("above_mm"))
-        if name and mm is not None:
-            kept[name.lower()] = {"type": name, "above_mm": mm}
+        sups = _rule_suppliers(r.get("suppliers"), known_suppliers)
+        if name and mm is not None and sups != []:
+            kept[name.lower()] = {"type": name, "above_mm": mm, **({"suppliers": sups} if sups is not None else {})}
     return sorted(kept.values(), key=lambda x: (x["above_mm"], x["type"].lower()))
 
 
@@ -476,7 +495,8 @@ def get_pack_rules(db: Session) -> list[dict]:
 
 
 def save_pack_rules(db: Session, rules) -> list[dict]:
-    _save(db, PACK_RULE_KEY, {"rules": clean_pack_rules(rules, get_list(db, "packaging_types"))})
+    known = {s.id for s in db.query(models.Supplier.id).all()}
+    _save(db, PACK_RULE_KEY, {"rules": clean_pack_rules(rules, get_list(db, "packaging_types"), known)})
     return get_pack_rules(db)
 
 

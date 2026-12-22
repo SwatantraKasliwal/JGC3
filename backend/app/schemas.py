@@ -358,6 +358,9 @@ class SupplierBase(BaseModel):
     # buying commission in percent of the purchase value (None = none).
     cartons: Optional[bool] = True
     commission_pct: Optional[float] = None
+    # V-7.18.3: direct cost of processing on the cost sheet, % of the raw
+    # materials' value (None = not set).
+    processing_pct: Optional[float] = None
     # V-7.14.0: the GST office the LUT's GST declaration is addressed to.
     gst_office: str = ""
 
@@ -375,6 +378,11 @@ class SupplierBase(BaseModel):
     @classmethod
     def _commission_blank_is_unset(cls, v):
         return _pct_or_none(v, "Commission %")
+
+    @field_validator("processing_pct", mode="before")
+    @classmethod
+    def _processing_blank_is_unset(cls, v):
+        return _pct_or_none(v, "Direct processing cost %")
 
     @field_validator("cartons", mode="before")
     @classmethod
@@ -400,6 +408,7 @@ class SupplierUpdate(BaseModel):
     your_reference: Optional[str] = None
     cartons: Optional[bool] = None
     commission_pct: Optional[float] = None
+    processing_pct: Optional[float] = None
     gst_office: Optional[str] = None
 
     @field_validator("gst_pct", mode="before")
@@ -411,6 +420,11 @@ class SupplierUpdate(BaseModel):
     @classmethod
     def _commission_blank_is_unset(cls, v):
         return _pct_or_none(v, "Commission %")
+
+    @field_validator("processing_pct", mode="before")
+    @classmethod
+    def _processing_blank_is_unset(cls, v):
+        return _pct_or_none(v, "Direct processing cost %")
 
     @field_validator("cartons", mode="before")
     @classmethod

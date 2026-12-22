@@ -499,6 +499,49 @@ def clean_ship(ship) -> dict:
     return out
 
 
+MAX_RATE = 1_000_000   # as schemas.Rate
+
+
+def rate_of(v) -> float:
+    """A ₹/$ rate as typed — number or text — or 0 when it is blank, not a
+    number, not positive, or out of range."""
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return n if math.isfinite(n) and 0 < n <= MAX_RATE else 0.0
+
+
+def one_rate(rbi, ship, old_rbi=0.0, old_ship=None):
+    """An invoice has one ₹/$ rate (V-7.18.3). It is asked in two places —
+    `rbi` on record packing / Edit invoice and `ship.exRate` on the shipment
+    details / 3-step shipment — and the papers once read only the second,
+    falling back to a made-up 92.5, so a rate given on Edit invoice never
+    reached them. Returns (rbi, ship) with the two in step: the one this save
+    changed wins (`rbi` first when both did); a rate cleared or left out of
+    the shipment block never wipes the invoice's rate — it is written back
+    there. Unchanged on both sides, a pair that differs is left as stored: an
+    older invoice keeps printing the rate its papers were issued at."""
+    ship = dict(ship or {})
+    new_rbi, new_ex = rate_of(rbi), rate_of(ship.get("exRate"))
+    old_rbi, old_ex = rate_of(old_rbi), rate_of((old_ship or {}).get("exRate"))
+    if new_rbi != old_rbi:
+        rate = new_rbi
+    elif new_ex and new_ex != old_ex:
+        rate = new_ex
+    elif new_rbi and not new_ex:
+        rate = new_rbi
+    else:
+        if new_ex:
+            ship["exRate"] = new_ex      # " 91.5 " typed → stored as the number
+        return rbi, ship
+    if rate:
+        ship["exRate"] = rate
+    else:
+        ship.pop("exRate", None)
+    return rate, ship
+
+
 def has_flight(ship) -> bool:
     legs = (ship or {}).get("flights")
     return isinstance(legs, list) and any(isinstance(f, dict) and str(f.get("no") or "").strip() for f in legs)
@@ -1540,6 +1583,22 @@ def _oswin_boxes_table() -> tuple[dict, dict]:
         if _code_key(r.get("code")):
             by_code.setdefault(_code_key(r.get("code")), n)
     return by_gd, by_code
+
+
+# The client's cost sheets (Docs/Jaikvin Process/Numbering/28-Cost-Sheets.xlsx,
+# F20 = raw materials × n / 100): the direct cost of processing per supplier.
+PROCESSING_PCT = (("oswin", 10.0), ("pushpam", 40.0), ("hansa", 8.0), ("kiran", 8.0), ("vp", 8.0))
+
+
+def default_processing_pct(supplier_text) -> float | None:
+    """The direct processing cost % the client's cost sheet gives a supplier,
+    found in its code and name ("Oswin", "VPPlastics", "HANSA PLASTIC…"), or
+    None for one the sheet does not name."""
+    s = str(supplier_text or "").lower()
+    for key, pct in PROCESSING_PCT:
+        if re.search(rf"\b{key}", s):
+            return pct
+    return None
 
 
 def is_oswin(supplier_text) -> bool:

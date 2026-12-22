@@ -463,13 +463,25 @@ group("Figures", () => {
   });
 });
 
-// 5 · break-up of weights only with corrugated boxes (19)
+// 5 · break-up of weights on every sea list (19) — V-7.18.3; before, only with corrugated boxes
 group("Weight break-up (19)", () => {
-check("Weight break-up (19)", "with corrugated boxes: break-up printed", /BREAK-UP OF WEIGHTS/.test(t19) && cells("19").includes("BREAK-UP OF WEIGHTS"));
+const G5 = "Weight break-up (19)";
+check(G5, "with corrugated boxes: break-up printed", /BREAK-UP OF WEIGHTS/.test(t19) && cells("19").includes("BREAK-UP OF WEIGHTS"));
 const noBox = JSON.parse(JSON.stringify(D));
 noBox.invoices[1].lines = noBox.invoices[1].lines.filter((l) => l.item_id !== "i-gd3");
 const ctxNoBox = ctxOf(noBox);
-check("Weight break-up (19)", "without corrugated boxes: no break-up", !/BREAK-UP OF WEIGHTS/.test(text(html("19", ctxNoBox))) && !cells("19", ctxNoBox).includes("BREAK-UP OF WEIGHTS"));
+const tNo = text(html("19", ctxNoBox));
+check(G5, "without corrugated boxes: break-up printed too", /BREAK-UP OF WEIGHTS/.test(tNo) && cells("19", ctxNoBox).includes("BREAK-UP OF WEIGHTS"));
+const foot = tNo.slice(tNo.indexOf("BREAK-UP OF WEIGHTS"));
+check(G5, "a line only for the materials on the invoice", !/CORRUGATED BOXES/.test(foot), foot.slice(0, 200));
+/* The lines add up to the list's TOTAL WEIGHTS, net and gross, to the gram. */
+const rowsNo = C.L(ctxNoBox);
+const fam = (keys) => rowsNo.filter((r) => keys.includes(C.familyOf(r.it)));
+const net = C.PL_WEIGHTS.reduce((a, [, k]) => a + C.sum(fam(k), "netTotal"), 0);
+const gross = C.PL_WEIGHTS.reduce((a, [, k]) => a + C.sum(fam(k), "grossTotal"), 0);
+check(G5, "break-up lines add up to TOTAL WEIGHTS",
+  Math.abs(net - C.sum(rowsNo, "netTotal")) < 1e-6 && Math.abs(gross - C.sum(rowsNo, "grossTotal")) < 1e-6
+    && foot.includes(C.wbFixed(C.sum(rowsNo, "netTotal"), 3)), `${net} / ${C.sum(rowsNo, "netTotal")}`);
 });
 
 // 6 · BL annexure sizes (24)

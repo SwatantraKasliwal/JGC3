@@ -30,7 +30,7 @@ import { dmy, dmyNum } from "../../lib/format.js";
 import { INV_STATUS_TONE } from "../../lib/constants.js";
 import ShipmentWizard from "../shipments/ShipmentWizard.jsx";
 import { portsFor } from "../../lib/ports.js";
-import { docForLut, docInMode, listFor, LUT_ONLY_DOCS, lutYes, modeLabel, shipComplete, shipMode, splitVessel, withVessel } from "../../lib/modes.js";
+import { docForLut, docInMode, listFor, LUT_ONLY_DOCS, lutYes, modeLabel, shipComplete, shipMode, splitVessel, withRate, withVessel } from "../../lib/modes.js";
 import { useTransportLoader } from "../../lib/loaderMode.js";
 
 /* Documents — the export papers, generated live.
@@ -80,7 +80,7 @@ function PreShipPanel({ inv, onWizard }) {
   const buyer = (useBuyers().data || []).find((b) => b.id === inv.buyer_id);
   /* Terms and the discharge port come off the lists in Setup → Additional
      settings, as they do on the shipment details. */
-  const [f, setF] = useState(() => ({ ...(inv.ship || {}), ...splitVessel(inv.ship), ...firstLeg(inv.ship) }));
+  const [f, setF] = useState(() => ({ ...withRate(inv.ship, inv.rbi), ...splitVessel(inv.ship), ...firstLeg(inv.ship) }));
   /* Offered for the shipment's own mode, as on the shipment details. */
   const mode = shipMode(f);
   const LISTED = {
@@ -91,7 +91,7 @@ function PreShipPanel({ inv, onWizard }) {
   /* Follows the invoice, not just which invoice this is: details saved through
      the 3-step wizard, or a correction carried over from Setup, must show here —
      or the next Save writes the old values back over them. */
-  const saved = JSON.stringify(inv.ship || {});
+  const saved = JSON.stringify(withRate(inv.ship, inv.rbi));
   useEffect(() => { const x = JSON.parse(saved); setF({ ...x, ...splitVessel(x), ...firstLeg(x) }); }, [inv.id, saved]);
 
   /* In the office's order (V-7.18.1): Container No., Seal No., Tare wt, BL No.

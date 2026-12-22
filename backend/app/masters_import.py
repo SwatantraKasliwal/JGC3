@@ -77,6 +77,8 @@ def import_masters(db: Session, seed: dict | None = None,
         obj = by_code.get(key)
         if obj is None:
             obj = models.Supplier(**{f: row.get(f, "") for f in SUPPLIER_FIELDS})
+            # The cost sheet's direct processing cost %, as the client's sheet has it (V-7.18.3).
+            obj.processing_pct = calc.default_processing_pct(f"{obj.code} {obj.name}")
             db.add(obj)
             by_code[key] = obj
             stats["suppliers"]["created"] += 1

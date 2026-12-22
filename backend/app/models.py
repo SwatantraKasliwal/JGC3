@@ -161,6 +161,11 @@ class Supplier(Base):
     # settings → Supplier commission; migrate.py carries the old board over.
     # NULL = none.
     commission_pct = Column(Float, nullable=True)
+    # V-7.18.3: the direct cost of processing on the cost sheet (28), in percent
+    # of the value of the indigenous raw materials (the purchase value) — as
+    # the client's cost sheets work it: Oswin 10, VP / Hansa / Kiran 8,
+    # Pushpam 40. NULL = not set: the sheet then shows 0 and says so.
+    processing_pct = Column(Float, nullable=True)
     # V-7.14.0: the supplier's GST office — the jurisdictional officer the GST
     # declaration of an export under LUT is addressed to, a line to a line
     # ("The Asst Commissioner of UTGST & CGST" / "Udyog Bhavan, 3rd Floor," …).
