@@ -48,6 +48,7 @@ import { B_40A } from "./doc40A.js";
 import { despatchSupplierDocs, esc, ewaySupplierDocs, supplierPoDocs } from "./common.js";
 import { SHEET_FONT_CSS } from "../sheetFont.js";
 import { FORM_SKIP, GRID_CSS, downloadDocsExcel, downloadDocsWord, downloadPDF } from "../download.js";
+import { unsigned } from "../logo.js";
 import { applyColumnsToPart, colKey } from "../docColumns.js";
 import { rangeKey } from "../sequence.js";
 import { balanceFileName, isBalanceDoc } from "./balance.js";
@@ -274,13 +275,13 @@ export function hasBuilder(no) { return !!B[no]; }
    client keeps as Word documents to begin with (24, 34), which hand over the
    one their builder typed. */
 export function downloadDocumentExcel(no, ctx, report) {
-  const parts = documentParts(no, ctx, report);
+  const parts = unsigned(() => documentParts(no, ctx, report));
   if (!parts.length) { alert(`${docTitle(no)} could not be built.`); return false; }
   return downloadDocsExcel(documentFilename(no, ctx, report), parts) !== false;
 }
 
 export async function downloadDocumentWord(no, ctx, report) {
-  const parts = documentParts(no, ctx, report);
+  const parts = unsigned(() => documentParts(no, ctx, report));
   if (!parts.length) { alert(`${docTitle(no)} could not be built.`); return false; }
   return downloadDocsWord(documentFilename(no, ctx, report), parts);
 }
@@ -310,20 +311,20 @@ function stageParts(numbers, ctxFor, report) {
 
 /** The whole of a stage in one workbook — a sheet per document. */
 export function downloadStageExcel(filename, numbers, ctxFor, report) {
-  const parts = numbers.flatMap((no) => {
+  const parts = unsigned(() => numbers.flatMap((no) => {
     const ctx = resolveCtx(ctxFor, no);
     if (!ctx) return [];
     let p = [];
     try { p = documentParts(no, ctx, report); } catch (e) { return []; }
     return p.map((x) => ({ ...x, name: p.length > 1 ? `${docFullTitle(no)} ${x.name}` : docFullTitle(no) }));
-  });
+  }));
   if (!parts.length) return false;
   return downloadDocsExcel(filename, parts) !== false;
 }
 
 /** The whole of a stage in one Word document — each paper on its own pages. */
 export async function downloadStageWord(filename, numbers, ctxFor, report) {
-  const parts = stageParts(numbers, ctxFor, report);
+  const parts = unsigned(() => stageParts(numbers, ctxFor, report));
   if (!parts.length) return false;
   return downloadDocsWord(filename, parts);
 }
@@ -339,7 +340,9 @@ export const buildDocument = (no, ctx, report) => downloadDocumentExcel(no, ctx,
 
 /** One supplier's copy of a split document (6 · PO, 10 · e-way, 11 · despatch). */
 export function downloadSupplierDoc(no, ctx, supplierId, format = "excel") {
-  const d = supplierSplitDocs(no, ctx).find((x) => x.supplierId === supplierId);
+  // The PDF carries the signature and stamp; Excel and Word go without (V-7.18.4).
+  const build = () => supplierSplitDocs(no, ctx).find((x) => x.supplierId === supplierId);
+  const d = format === "pdf" ? build() : unsigned(build);
   if (!d) return false;
   const filename = `${d.docName}_${String(ctx.po || ctx.inv.invoiceNo || "").replace(/[^A-Za-z0-9]+/g, "-")}`;
   // On the paper the form is set on: the order and the letter portrait, the e-way bill landscape.
@@ -474,6 +477,10 @@ export const PREVIEW_CSS = `${SHEET_FONT_CSS}
      under it is left clear to stamp and sign in. */
   .docprev table.bpo tr.sig td{vertical-align:top;}
   .docprev table.bpo .sign{font-size:9.5px;padding-top:2px;}
+  .docprev table.bpo td.sign{position:relative;overflow:visible;}
+  .docprev table.bpo .bpo-scans{position:relative;height:0;}
+  .docprev table.bpo .bpo-sig{position:absolute;right:2%;top:0;height:68px;width:auto;}
+  .docprev table.bpo .bpo-stamp{position:absolute;left:22%;top:8px;height:59px;width:auto;z-index:1;}
   /* The contact strip is small print set close, not on the 26px row the goods
      above it are ruled to — four lines that read as one block. */
   .docprev table.bpo tr.ft td{height:auto;padding:0 5px;line-height:1.5;}
@@ -990,7 +997,7 @@ export const PREVIEW_CSS = `${SHEET_FONT_CSS}
   .docprev .dl table.bx{margin:14px 0;width:100%;}
   .docprev .dl table.bx td{border:1px solid #000;padding:3px 6px;}
   .docprev .dl .dlfoot{margin-top:2px;font-size:14.5px;color:#c00000;}
-  .docprev .dl .dlfoot td{font-size:14.5px;line-height:1.22;white-space:nowrap;padding:0;}
+  .docprev .dl .dlfoot td{font-size:14.5px;line-height:1.22;white-space:nowrap;padding:0;color:#c00000;}
   .docprev .dl .lhimg{width:100%;max-width:none;height:auto;display:block;clip-path:inset(0 0.32% 0 0);}
   .docprev .dl .dlfoot .r{text-align:right;}
   /* The contact strip set open, as the printed sheet sets it. */

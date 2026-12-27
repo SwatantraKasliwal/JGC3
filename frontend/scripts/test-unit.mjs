@@ -1248,7 +1248,7 @@ test("groups: the papers print an item in its Group's table", () => {
 
 test("supplier packing: each line says BUNDLE or CARTON, and the boxes are split under the total", () => {
   const row = (pack, boxes, packing = 10) => ({ it: { code: `C${boxes}`, gd: `C${boxes}`, pack, packSet: true, packing }, boxes, pieces: boxes * packing,
-    packing, pos: ["PO1"], range: "1-2", volTotal: 0, netTotal: 0, grossTotal: 0 });
+    packing, pos: ["PO1"], range: "1-2", volTotal: 0, netTotal: 0, grossTotal: 0, sup: { code: "Oswin", name: "Oswin" } });
   const rows = [row("carton", 4), row("bundle", 3, 5), row("carton", 2)];
   assert.deepEqual(rows.map((r) => packedIn(r.it)), [PACKED_IN.carton, PACKED_IN.bundle, PACKED_IN.carton]);
   assert.deepEqual(packedSplit(rows), { cartons: { pieces: 60, boxes: 6 }, bundles: { pieces: 15, boxes: 3 } });
@@ -1605,4 +1605,63 @@ test("Excel: rows under and columns right of the form are hidden, gaps inside ke
   // A sheet meant to be typed on keeps its grid.
   const open = sheetXml7183({ open: true, widths: [10], rows: [["A"]] }, () => 0);
   assert.doesNotMatch(open, /zeroHeight|hidden="1"/);
+});
+
+/* ---------------------------------------------------------------- V-7.18.4 */
+import { ewAddr as ewAddr7184, despatchTable as despatchTable7184, DESPATCH_HEAD as DESPATCH_HEAD7184, priceListDateOf as priceListDateOf7184 } from "../src/lib/docs/common.js";
+import { supplierBundles as supplierBundles7184 } from "../src/lib/constants.js";
+
+test("Bundles: Oswin and Pushpam keep the cartons / bundles break-up, every other supplier loses it", () => {
+  assert.equal(supplierBundles7184({ code: "Oswin", name: "Oswin" }), true);
+  assert.equal(supplierBundles7184({ code: "PU", name: "Pushpam Packaging" }), true);
+  assert.equal(supplierBundles7184({ code: "HA", name: "Hansa Plastic Industries LLP" }), false);
+  // Setup's own choice wins over the name.
+  assert.equal(supplierBundles7184({ code: "HA", name: "Hansa", bundles: true }), true);
+  assert.equal(supplierBundles7184({ code: "Oswin", name: "Oswin", bundles: false }), false);
+  const row = (pack, boxes) => ({ it: { code: `C${boxes}`, gd: `C${boxes}`, pack, packSet: true }, boxes, pieces: boxes * 10,
+    packing: 10, pos: ["PO1"], range: "1-2", volTotal: 0, netTotal: 0, grossTotal: 0, sup: { code: "HA", name: "Hansa" } });
+  const sheet = supplierPackingSheet({ inv: { ship: {} }, po: "PO1", buyer: {}, buyerMaster: [] }, [row("carton", 4), row("bundle", 3)]);
+  const cells = sheet.rows.map((r) => (r || []).map((c) => (c && typeof c === "object" ? c.v ?? c.f : c)));
+  assert.equal(cells[1].length, 18);
+  assert.ok(!cells.flat().includes("PACKED IN"));
+  assert.ok(!cells.flat().includes("BUNDLES"));
+  assert.equal(sheet.widths.length, 18);
+  assert.ok(sheet.merges.includes("A1:R1") && !sheet.merges.includes("S2:S3"));
+});
+
+test("an address breaks into two lines of about the same length", () => {
+  assert.deepEqual(ewAddr7184("5 - 1, UNITY INDUSTRIAL COMPLEX, VAPI CHALA, DAMAN ROAD, KACHIGAON, NANI DAMAN"),
+    ["5 - 1, UNITY INDUSTRIAL COMPLEX, VAPI CHALA,", "DAMAN ROAD, KACHIGAON, NANI DAMAN"]);
+  // The letter's town and PIN after the second line are counted.
+  assert.deepEqual(ewAddr7184("UNIT 7 - 10, B - 10, PARASNATH INDL COMPLEX, VILLAGE VAL", "Bhiwandi 421302"),
+    ["UNIT 7 - 10, B - 10, PARASNATH INDL COMPLEX,", "VILLAGE VAL"]);
+  assert.deepEqual(ewAddr7184("ONE LINE ONLY"), ["ONE LINE ONLY", ""]);
+});
+
+test("Delivery instr.: the marking table carries gross weight and volume", () => {
+  assert.deepEqual(DESPATCH_HEAD7184.slice(3), ["Gross Weight (kgs)", "Volume (M3)"]);
+  const r = (range, boxes, gross, vol) => ({ range, boxes, grossTotal: gross, volTotal: vol, block: { key: "g", name: "PP MOULDED FITTINGS" }, it: {} });
+  const { rows, total } = despatchTable7184({ inv: { ship: {} }, buyer: {} }, [r("1-3", 3, 30.5, 0.18), r("4-5", 2, 20, 0.12)]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].slice(3), ["50.500", "0.30"]);
+  assert.deepEqual(total, ["Total", "5", "", "50.500", "0.30"]);
+});
+
+test("Purchase is headed with the price list of the orders the invoice cleared", () => {
+  const ctx = { inv: { date: "2026-12-30" }, buyerMaster: [
+    { itemId: "a", po: "P1", item: { priceFrom: "2026-11-01" } },
+    { itemId: "a", po: "P2", item: { priceFrom: "2026-12-15" } },
+  ] };
+  assert.equal(priceListDateOf7184(ctx, [{ it: { id: "a" }, pos: ["P1"] }]), "2026-11-01");
+  assert.equal(priceListDateOf7184(ctx, [{ it: { id: "a" } }]), "2026-12-15");
+  assert.equal(priceListDateOf7184(ctx, [{ it: { id: "b" }, pos: ["P1"] }]), "2026-12-30");
+});
+
+import { containerCbm as containerCbm7184 } from "../src/lib/docs/common.js";
+test("Boxes & volume: the capacity follows the container size, and LCL has none", () => {
+  const at = (containerSize) => containerCbm7184({ inv: { ship: { containerSize } } });
+  assert.equal(at("20"), 29);
+  assert.equal(at("40"), 66);
+  assert.equal(at("LCL"), null);
+  assert.equal(at(undefined), 29);                    // saved before it was asked: a 20-foot box
 });

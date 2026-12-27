@@ -432,7 +432,11 @@ export async function buildPdf({ bodyHtml, css, orientation, title, scale, onPag
     await inlineImages(clone, doc);
     const xhtml = new XMLSerializer().serializeToString(clone);
 
-    const s = scale || (pages.length > 30 ? 1.75 : pages.length > 12 ? 2.25 : 2.75);
+    /* A whole number of device pixels to the CSS pixel (V-7.18.4): at 2.75 or
+       2.25 the browser snapped each 1px rule to 2 pixels or to 3 as it fell,
+       so a form's lines came out thick and thin by turns (the customs
+       invoice's frame worst of all). At 3 or 2 every rule is drawn alike. */
+    const s = scale || (pages.length > 12 ? 2 : 3);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(pageW * s);
     canvas.height = Math.round(pageH * s);

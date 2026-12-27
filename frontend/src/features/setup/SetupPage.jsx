@@ -13,7 +13,7 @@ import {
   useTransports, useCreateTransport, useUpdateTransport, useDeleteTransport,
   useItemGroups, useUsers, useOptions,
 } from "../../api/hooks.js";
-import { EMPTY_SUPPLIER } from "../../lib/constants.js";
+import { EMPTY_SUPPLIER, supplierBundles } from "../../lib/constants.js";
 import UsersPanel from "./UsersPanel.jsx";
 import ItemsPanel from "./ItemsPanel.jsx";
 import RecordModal from "./RecordModal.jsx";
@@ -73,6 +73,11 @@ const SUPPLIER_SCHEMA = [
     hint: "Whether this supplier's goods go in cartons we pay for. No leaves the carton cost off its lines in Costing and the price list.",
   },
   {
+    key: "bundles", label: "Bundles", type: "select", allowEmpty: false,
+    options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }],
+    hint: "Whether this supplier's goods go in bundles as well as cartons. Yes keeps the PACKED IN column and the CARTONS / BUNDLES rows on its packing (Oswin, Pushpam); No leaves them off.",
+  },
+  {
     key: "commission_pct", label: "Commission %", type: "pct",
     hint: "Buying commission on this supplier's goods, as a % of the purchase value — e.g. Hansa 3. Left blank, none. Costing and the price list charge it.",
   },
@@ -113,6 +118,14 @@ const BUYER_SCHEMA = (portOpts) => [
     key: "logo", label: "Logo", type: "image", span: 2,
     hint: "The mark above their name on their letterhead, as it prints at the top of the proforma.",
   },
+  {
+    key: "signature", label: "Signature", type: "image", span: 2,
+    hint: "Their signature, as they sign their order. Prints at the foot of every page of the proforma's PDF only, not in Excel or Word.",
+  },
+  {
+    key: "stamp", label: "Round stamp", type: "image", span: 2,
+    hint: "Their round rubber stamp, set over the signature. PDF only, like the signature.",
+  },
   { key: "tagline", label: "Tagline", span: 2, hint: "The line under their name on their letterhead — e.g. Plumbing & Irrigation." },
   { key: "ac_code", label: "A/C code", hint: "The account code they file us under, as it prints on their purchase order." },
   { key: "abn", label: "ABN" }, { key: "acn", label: "ACN" },
@@ -123,12 +136,14 @@ const BUYER_SCHEMA = (portOpts) => [
 
 // The add forms start from the same blanks the edit modals save back to, so a
 // field can never exist in one and be missing from the other.
-const BLANK_SUPPLIER = { code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", gst_pct: "", cartons: "Yes", commission_pct: "", processing_pct: "", gst_office: "" };
-/* The Yes / No the form shows for what the API keeps as true / false. */
-const supplierForm = (s) => ({ ...s, cartons: s.cartons === false ? "No" : "Yes" });
+const BLANK_SUPPLIER = { code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", gst_pct: "", cartons: "Yes", bundles: "No", commission_pct: "", processing_pct: "", gst_office: "" };
+/* The Yes / No the form shows for what the API keeps as true / false. Bundles
+   not yet set reads as its default: Oswin and Pushpam Yes, the rest No. */
+const supplierForm = (s) => ({ ...s, cartons: s.cartons === false ? "No" : "Yes", bundles: supplierBundles(s) ? "Yes" : "No" });
 const BLANK_BUYER = {
   name: "", brand: "", country: "", curr: "USD", ship_to: "", addr: "", order_no: "", our_reference: "",
   tagline: "", ac_code: "", abn: "", acn: "", tel: "", fax: "", web: "", email: "", po_box: "", logo: "",
+  signature: "", stamp: "",
   ports: [],
 };
 
@@ -347,6 +362,12 @@ export default function SetupPage() {
                 </Field>
               </div>
               <div className="grid-3">
+                <Field label="Bundles" hint="Goods go in bundles as well as cartons? Yes keeps the cartons / bundles break-up on its packing (Oswin, Pushpam).">
+                  <Select value={sDraft.bundles} onChange={(e) => setSDraft({ ...sDraft, bundles: e.target.value })} aria-label="Bundles">
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </Select>
+                </Field>
                 <Field label="Direct processing cost %" hint="Cost sheet: % of the value of indigenous raw materials — e.g. Oswin 10, VP / Hansa / Kiran 8, Pushpam 40. Blank, not set (0).">
                   <Input value={sDraft.processing_pct} inputMode="decimal" placeholder="e.g. 8"
                     onChange={(e) => setSDraft({ ...sDraft, processing_pct: e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1") })} />
@@ -377,6 +398,7 @@ export default function SetupPage() {
                     ? <Pill tone="teal">Processing {Number(s.processing_pct)}%</Pill>
                     : <Pill tone="amber" title="Cost sheet: 3. Direct Cost of Processing shows 0 until it is set">processing % not set</Pill>}
                   {s.cartons === false && <Pill tone="amber">no cartons</Pill>}
+                  {supplierBundles(s) && <Pill tone="teal" title="Its packing breaks the boxes into cartons and bundles">bundles</Pill>}
                 </div>
                 <div style={{ fontSize: 11.5, color: "var(--faint)", marginTop: 2 }}>{s.place || "—"} · <Mono>{s.gstin || "—"}</Mono></div>
                 {s.addr && <div style={{ fontSize: 11.5, color: "var(--faint)", marginTop: 2 }}>{s.addr} {s.pin} {s.state}</div>}

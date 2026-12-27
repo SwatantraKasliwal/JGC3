@@ -1,4 +1,4 @@
-import { grossAdjF, numCell, L, bandOpener, P7, bcDescription, esc, fitSheet, hsnText, hsnValue, isBundle, poBannerList, poStack, sum, wbFixed } from "./common.js";
+import { grossAdjF, numCell, L, supFor, supplierBundles, bandOpener, P7, bcDescription, esc, fitSheet, hsnText, hsnValue, isBundle, poBannerList, poStack, sum, wbFixed } from "./common.js";
 
 /* What each line travels in, in the last column (V-7.12.2) — BUNDLE or
    CARTON, decided as every paper decides it (common.js isBundle: the line's
@@ -12,24 +12,31 @@ export function packedSplit(rows) {
   return { cartons: tally(of(PACKED_IN.carton)), bundles: tally(of(PACKED_IN.bundle)) };
 }
 
+/* V-7.18.4: the PACKED IN column and the CARTONS / BUNDLES rows are kept only
+   for a supplier whose goods go in bundles too (Setup → Suppliers → Bundles:
+   Oswin and Pushpam); every other supplier's packing ends at GROSS WT. */
+export const showsBundles = (ctx, rows) => rows.some((r) => supplierBundles(r.sup || (ctx.SUPPLIERS ? supFor(ctx, r.supId) : null)));
+
 export function supplierPackingSheet(ctx, rows) {
+  const split = showsBundles(ctx, rows);
+  const lastOff = (cells) => (split ? cells : cells.slice(0, -1));
   const H = (v) => ({ v, s: P7.head });
   const firstBand = rows[0]?.blockHead || "";
 
   const out = [
-    [{ v: `PO NO. ${poBannerList(ctx)}`, s: P7.banner }, ...Array(18).fill({ v: "", s: P7.banner })],
+    [{ v: `PO NO. ${poBannerList(ctx)}`, s: P7.banner }, ...Array(split ? 18 : 17).fill({ v: "", s: P7.banner })],
     [{ v: "SR. NO.", s: P7.headW }, { v: "PO NO.", s: P7.headW },
       { v: "CODE ", s: P7.headRT }, { v: "GD CODE", s: P7.headV }, { v: "OSWIN CODE", s: P7.headTL },
       H("SIZE "), H("LENGTH"), { v: "PACKING ", s: P7.headL }, { v: "", s: P7.headR },
       { v: "DESCRIPTION", s: P7.headT }, { v: "BAR CODES", s: P7.headT }, { v: "HSN CODE", s: P7.headT },
       { v: "QUANTITY", s: P7.headL }, { v: "", s: P7.headR },
-      H("VOLUMN"), H(""), H("TOTAL"), H(""), { v: "PACKED IN", s: P7.headW }],
+      H("VOLUMN"), H(""), H("TOTAL"), H(""), ...(split ? [{ v: "PACKED IN", s: P7.headW }] : [])],
     [{ v: "", s: P7.headW }, { v: "", s: P7.headW },
       { v: firstBand, s: P7.bandC }, { v: "", s: P7.bandD }, { v: "", s: P7.bandD },
       H("MM / IN"), H("MM"), H("UNIT"), H("BOX"),
       { v: "", s: P7.headB }, { v: "", s: P7.headB }, { v: "", s: P7.headB },
       H("PCS"), H("BOX"), H("PER BOX"), H("TOTAL"),
-      { v: "NET WT", s: P7.headV }, { v: "GROSS WT", s: P7.headV }, { v: "", s: P7.headW }],
+      { v: "NET WT", s: P7.headV }, { v: "GROSS WT", s: P7.headV }, ...(split ? [{ v: "", s: P7.headW }] : [])],
   ];
   const heights = [undefined, 12.75, undefined];
 
@@ -41,16 +48,16 @@ export function supplierPackingSheet(ctx, rows) {
     if (g) {                       // a new size band opens
       /* The cells either side of the label keep their column's own formatting,
          as theirs do — the band is a break in the list, not a different table. */
-      out.push([{ v: "", s: P7.sr }, { v: "", s: P7.po },
+      out.push(lastOff([{ v: "", s: P7.sr }, { v: "", s: P7.po },
         { v: g, s: P7.bandC }, { v: "", s: P7.bandD }, { v: "", s: P7.bandD },
         ...[P7.mid, P7.mid, P7.mid, P7.mid, P7.desc, P7.bar, P7.hsn,
-          P7.num, P7.num, P7.num2, P7.num2, P7.num3, P7.num3, P7.mid].map((s) => ({ v: "", s }))]);
+          P7.num, P7.num, P7.num2, P7.num2, P7.num3, P7.num3, P7.mid].map((s) => ({ v: "", s }))]));
       heights.push(15);
     }
     const line = out.length + 1;
     const it = r.it;
     const hsn = hsnValue(it);
-    out.push([
+    out.push(lastOff([
       { v: r.range || "", s: P7.sr },
       { v: poStack(r.pos), s: P7.po },
       { v: it.code || "", s: P7.codeC },
@@ -70,7 +77,7 @@ export function supplierPackingSheet(ctx, rows) {
       { f: `$N${line}*${Number(it.netPerBox) || 0}`, s: P7.num3 },
       { f: `$N${line}*${Number(it.grossPerBox) || 0}${grossAdjF(r.grossAdj)}`, s: P7.num3 },
       { v: packedIn(it), s: P7.mid },
-    ]);
+    ]));
     if (!first) first = line;
     last = line;
     heights.push(25.5);
@@ -79,18 +86,18 @@ export function supplierPackingSheet(ctx, rows) {
   const st = (col, style) => ({ f: first ? `SUBTOTAL(9,${col}${first}:${col}${last})` : "0", s: style });
   const sm = (col, style) => ({ f: first ? `SUM(${col}${first}:${col}${last})` : "0", s: style });
   // Their totals row starts at the code column; A and B are left untouched.
-  out.push(rows.length ? [
+  out.push(rows.length ? lastOff([
     null, null, { v: "", s: P7.endGd }, { v: "", s: P7.end }, { v: "", s: P7.end },
     { v: "", s: P7.endL }, { v: "", s: P7.endL }, { v: "", s: P7.endL }, { v: "", s: P7.endL },
     { v: "", s: P7.endR }, { v: "TOTAL", s: P7.tot }, { v: "", s: P7.tot },
     st("M", P7.totV), st("N", P7.totV), { v: "", s: P7.num },
     st("P", P7.tot2), sm("Q", P7.tot3), sm("R", P7.tot3), { v: "", s: P7.tot },
-  ] : []);
+  ]) : []);
   /* The boxes split into cartons and bundles, worked out off the PACKED IN
      column so a line retyped in the file moves its boxes with it. */
-  if (rows.length) {
-    const split = packedSplit(rows);
-    [[PACKED_IN.carton, "CARTONS", split.cartons], [PACKED_IN.bundle, "BUNDLES", split.bundles]].forEach(([kind, label, n]) => {
+  if (rows.length && split) {
+    const by2 = packedSplit(rows);
+    [[PACKED_IN.carton, "CARTONS", by2.cartons], [PACKED_IN.bundle, "BUNDLES", by2.bundles]].forEach(([kind, label, n]) => {
       const by = (col) => ({ f: `SUMIF($S${first}:$S${last},"${kind}",${col}${first}:${col}${last})`, v: n[col === "M" ? "pieces" : "boxes"], s: P7.totV });
       out.push([null, null, null, null, null, null, null, null, null, null,
         { v: label, s: P7.tot }, { v: "", s: P7.tot }, by("M"), by("N")]);
@@ -101,9 +108,10 @@ export function supplierPackingSheet(ctx, rows) {
     name: "Packing",
     rows: out,
     heights,
-    merges: ["A1:S1", "A2:A3", "B2:B3", "H2:I2", "J2:J3", "K2:K3", "L2:L3", "M2:N2", "O2:P2", "Q2:R2", "S2:S3"],
-    widths: [9.140625, 9.140625, 13.42578125, 12.5703125, 14.5703125, 7.7109375, 8.5703125, 6, 6.140625,
-      25.140625, 14.28515625, 14.28515625, 9.140625, 9.140625, 9.140625, 9.140625, 9.140625, 11, 10],
+    merges: [split ? "A1:S1" : "A1:R1", "A2:A3", "B2:B3", "H2:I2", "J2:J3", "K2:K3", "L2:L3", "M2:N2", "O2:P2", "Q2:R2",
+      ...(split ? ["S2:S3"] : [])],
+    widths: lastOff([9.140625, 9.140625, 13.42578125, 12.5703125, 14.5703125, 7.7109375, 8.5703125, 6, 6.140625,
+      25.140625, 14.28515625, 14.28515625, 9.140625, 9.140625, 9.140625, 9.140625, 9.140625, 11, 10]),
     defaultColWidth: 9.140625,
     defaultRowHeight: 12.75,
     colStyle: { font: "ref", border: false, valign: "center" },
@@ -116,12 +124,13 @@ export function supplierPackingSheet(ctx, rows) {
 
 export const B_7 = (ctx) => {
   const rows = L(ctx);
+  const withSplit = showsBundles(ctx, rows);
   const bandAt = bandOpener();
   const body = rows.map((r, ri) => {
     const it = r.it;
     const g = bandAt(r, ri);
     const open = g ? (`<tr class="band"><td></td><td></td>`
-      + `<td class="gd" colspan="3">${esc(g)}</td>${"<td></td>".repeat(14)}</tr>`) : "";
+      + `<td class="gd" colspan="3">${esc(g)}</td>${"<td></td>".repeat(withSplit ? 14 : 13)}</tr>`) : "";
     return `${open}<tr>
       <td class="c">${esc(r.range)}</td>
       <td class="po">${esc(poStack(r.pos)).replace(/\n/g, "<br>")}</td>
@@ -141,7 +150,7 @@ export const B_7 = (ctx) => {
       <td class="r" data-t="num" data-f="{box}*{volbox}">${wbFixed(r.volTotal, 2)}</td>
       <td class="r" data-t="num3" data-f="{box}*${Number(it.netPerBox) || 0}">${wbFixed(r.netTotal, 3)}</td>
       <td class="r${r.grossAdj ? " wtadj" : ""}" data-t="num3" data-f="{box}*${Number(it.grossPerBox) || 0}${grossAdjF(r.grossAdj)}">${wbFixed(r.grossTotal, 3)}</td>
-      <td class="c b">${packedIn(it)}</td>
+      ${withSplit ? `<td class="c b">${packedIn(it)}</td>` : ""}
     </tr>`;
   }).join("");
   const split = packedSplit(rows);
@@ -151,11 +160,11 @@ export const B_7 = (ctx) => {
 
   const html = `<div class="title">PACKING (Supplier)</div>
     <table class="wb">
-      <tr class="sec po rule"><td colspan="19">PO NO. ${esc(poBannerList(ctx))}</td></tr>
+      <tr class="sec po rule"><td colspan="${withSplit ? 19 : 18}">PO NO. ${esc(poBannerList(ctx))}</td></tr>
       <tr><th rowspan="2">SR. NO.</th><th rowspan="2">PO NO.</th><th>CODE</th><th>GD CODE</th><th>OSWIN CODE</th>
         <th>SIZE</th><th>LENGTH</th><th colspan="2">PACKING</th>
         <th rowspan="2">DESCRIPTION</th><th rowspan="2">BAR CODES</th><th rowspan="2">HSN CODE</th>
-        <th colspan="2">QUANTITY</th><th colspan="2">VOLUMN</th><th colspan="2">TOTAL</th><th rowspan="2">PACKED IN</th></tr>
+        <th colspan="2">QUANTITY</th><th colspan="2">VOLUMN</th><th colspan="2">TOTAL</th>${withSplit ? '<th rowspan="2">PACKED IN</th>' : ""}</tr>
       <tr class="hd2"><th class="gd" colspan="3">${esc(rows[0]?.blockHead || "")}</th>
         <th>MM / IN</th><th>MM</th><th>UNIT</th><th data-k="packbox">BOX</th>
         <th data-k="qty">PCS</th><th data-k="box">BOX</th><th data-k="volbox">PER BOX</th><th data-k="voltot">TOTAL</th>
@@ -169,8 +178,8 @@ export const B_7 = (ctx) => {
         <td></td>
         <td class="r" data-t="num" data-sum="voltot">${wbFixed(sum(rows, "volTotal"), 2)}</td>
         <td class="r" data-t="num3" data-sum="nettot">${wbFixed(sum(rows, "netTotal"), 3)}</td>
-        <td class="r" data-t="num3" data-sum="grosstot">${wbFixed(sum(rows, "grossTotal"), 3)}</td><td></td></tr>
-      ${rows.length ? splitRow("CARTONS", split.cartons) + splitRow("BUNDLES", split.bundles) : ""}
+        <td class="r" data-t="num3" data-sum="grosstot">${wbFixed(sum(rows, "grossTotal"), 3)}</td>${withSplit ? "<td></td>" : ""}</tr>
+      ${rows.length && withSplit ? splitRow("CARTONS", split.cartons) + splitRow("BUNDLES", split.bundles) : ""}
     </table>`;
   return { name: "Packing_Supplier", html, sheet: supplierPackingSheet(ctx, rows) };
 };

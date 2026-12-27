@@ -7,6 +7,24 @@
 
 export const RELEASES = [
   {
+    version: "7.18.4",
+    date: "2026-12-27",
+    notes: [
+      "Supplier reports → Delivery instr.: the marking table has two more columns for every supplier — Gross Weight (kgs) and Volume (M3) — for each group and in the Total row, in the preview, the PDF, the Word and the Excel.",
+      "Supplier reports → Packing: the PACKED IN column and the CARTONS / BUNDLES rows under the total are kept only for Oswin and Pushpam. Every other supplier's packing ends at GROSS WT, with the TOTAL row alone.",
+      "Setup → Suppliers → Bundles (Yes / No, new): Yes keeps the cartons / bundles break-up on that supplier's packing. Oswin and Pushpam are set to Yes already, every other supplier to No; the supplier list marks the Yes ones “bundles”.",
+      "Supplier reports → Purchase: the date over UNIT / TOTAL is the date of the supplier price list the orders were priced from (Other Reports → Price list, or Setup → Items → Price changed on) — it always printed the invoice date. An item never repriced, whose price came in with the master, still shows the invoice date.",
+      "Pre-Shipment → Boxes & volume: CAPACITY follows Record packing → Container size — 20 Feet 29, 40 Feet 66 — and BALANCE is worked off it. For LCL Cargo the CAPACITY and BALANCE rows are left off.",
+      "Every letter on the letterhead (despatch instructions, SCOMET, SDF, RoDTEP, declarations, pickup letter…): the contact strip at the foot — telephone, IEC, e-mail, GSTIN, address — prints in the same red as JAIKVIN GLOBAL in the head, in the PDF and Word as on screen. It came out black.",
+      "Custom invoice: the frame is ruled evenly — every line the same weight in the PDF (they came out thick and thin by turns), the left edge of the frame running unbroken beside the GST breakup in the Excel, the totals line and the ₹ FOB value boxed in the Excel as in the PDF, and TOTAL in the breakup closed with the same double line as its figures.",
+      "Suppliers details (and the other papers with the same printed block — packaging declaration, cost sheets, letter to buyer, bill regularisation): the letterhead is set as the office's own sheet sets it — Jaikvin Global letter-spaced in a Centaur-style face in red, the rest in Calibri — and sharper in print.",
+      "Pre-Shipment → Proforma invoice: the buyer's signature and round stamp print at the foot of every page of the PDF, as they sign and stamp their own order. Corecomp's are filled in already; any other buyer's go in Setup → Buyers → Signature and Round stamp (new).",
+      "Pre-Shipment → Proforma invoice, Excel: one sheet for each page of the PDF — Page1, Page2, Page3 — each with the head, the freight block and the contact strip, as the custom invoice's Excel is. Each sheet but the last closes on Balance c/f, and the next brings that figure in.",
+      "Signatures and stamps are on the PDF only. In the Excel and Word downloads of the papers that carry Jaikvin Global's signature and round stamp (the letters, export value declaration, packing list, packaging declaration, gross mass declaration, letter to buyer, weight declaration), the space is left clear to sign by hand — the letters and the gross mass declaration type “For M/s. Jaikvin Global / Proprietor” in it. The proforma's Excel and Word leave the buyer's signature and stamp off.",
+      "E-way (inward) and Delivery instr.: the supplier's address is broken into two lines of about the same length — e.g. “5 - 1, UNITY INDUSTRIAL COMPLEX, VAPI CHALA,” over “DAMAN ROAD, KACHIGAON, NANI DAMAN” — in place of a near-empty first line and a crowded second one. The letter counts the town and PIN it adds after the second line.",
+    ],
+  },
+  {
     version: "7.18.3",
     date: "2026-12-22",
     notes: [
