@@ -166,6 +166,11 @@ class Supplier(Base):
     # the client's cost sheets work it: Oswin 10, VP / Hansa / Kiran 8,
     # Pushpam 40. NULL = not set: the sheet then shows 0 and says so.
     processing_pct = Column(Float, nullable=True)
+    # V-7.18.4: whether this supplier's goods are split into cartons and
+    # bundles on its packing — the PACKED IN column and the CARTONS / BUNDLES
+    # rows under the total. Oswin and Pushpam Yes, every other supplier No.
+    # NULL reads as the default for the supplier's name (calc.default_bundles).
+    bundles = Column(Boolean, nullable=True)
     # V-7.14.0: the supplier's GST office — the jurisdictional officer the GST
     # declaration of an export under LUT is addressed to, a line to a line
     # ("The Asst Commissioner of UTGST & CGST" / "Udyog Bhavan, 3rd Floor," …).
@@ -201,6 +206,11 @@ class Buyer(Base):
     # upload reads the file straight into one) or a path under public/. Kept as
     # Text since a data: URL runs well past String's practical length.
     logo = Column(Text, default="")
+    # Their signature and round stamp, as they sign and stamp their own order
+    # (V-7.18.4) — data: URLs like the logo. Printed on the PDF of document 17
+    # only, never in its Excel or Word copy.
+    signature = Column(Text, default="")
+    stamp = Column(Text, default="")
     # The ports this buyer takes delivery at, picked from Setup → Additional
     # settings → Ship to port. `ship_to` stays the free-text field the
     # documents print; the list is what the shipment forms offer.

@@ -38,6 +38,9 @@ const PLACE = { col: 0, colOff: 57150, row: 1, rowOff: 142876, cy: 685800 };
    size the block to the room it has — 23 fits it to the depth of its head —
    works the other dimension out from this. */
 export const ADDR_ASPECT = 509 / 115;
+/* V-7.18.4: the block redrawn as their 23-Suppliers Details.xlsx text box sets
+   it — the name letter-spaced in a Centaur-like face, the lines in Calibri
+   (Carlito) — at four times the size (2036 × 460), the same shape. */
 
 /* The other two, as they were scanned. */
 export const SIGN_ASPECT = 562 / 179;
@@ -100,13 +103,13 @@ export function addressImage(cx) {
 
 /** The signature block, sized to the width the caller has room for. */
 export function signImage(cx) {
-  if (!held[SIGN_FILE]) return null;
+  if (unsignedDepth || !held[SIGN_FILE]) return null;
   return { data: held[SIGN_FILE], ext: "png", name: "Signature", cx, cy: Math.round(cx / SIGN_ASPECT) };
 }
 
 /** The stamp, likewise. */
 export function stampImage(cx) {
-  if (!held[STAMP_FILE]) return null;
+  if (unsignedDepth || !held[STAMP_FILE]) return null;
   return { data: held[STAMP_FILE], ext: "png", name: "Stamp", cx, cy: Math.round(cx / STAMP_ASPECT) };
 }
 
@@ -130,3 +133,25 @@ export let HEAD27_SRC = "";
  *  arrived should print the way it does when the fetch fails: without it. */
 export const imgTag = (src, cls, style) => (src
   ? `<img${cls ? ` class="${cls}"` : ""}${style ? ` style="${style}"` : ""} src="${src}" alt="">` : "");
+
+/* V-7.18.4: the signature and the round stamp go on the PDF only — never into
+   an Excel or Word copy, which is sent on to be signed by hand. `unsigned(fn)`
+   builds whatever `fn` builds as though the two scans had not loaded, so each
+   paper falls back on the typed "For M/s. … / Proprietor" lines it prints
+   while they are still on their way. The buyer's own pair on their order (17)
+   asks `signing()` likewise. Builders are synchronous, so the scans are back
+   the moment `fn` returns. */
+let unsignedDepth = 0;
+export const signing = () => unsignedDepth === 0;
+export function unsigned(fn) {
+  const keep = [SIGN_SRC, STAMP_SRC];
+  unsignedDepth += 1;
+  SIGN_SRC = "";
+  STAMP_SRC = "";
+  try {
+    return fn();
+  } finally {
+    unsignedDepth -= 1;
+    if (!unsignedDepth) [SIGN_SRC, STAMP_SRC] = keep;
+  }
+}

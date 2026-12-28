@@ -1601,6 +1601,18 @@ def default_processing_pct(supplier_text) -> float | None:
     return None
 
 
+# V-7.18.4: the suppliers whose goods go in bundles as well as cartons, so
+# whose packing shows the cartons-and-bundles break-up.
+BUNDLE_SUPPLIERS = ("oswin", "pushpam")
+
+
+def default_bundles(supplier_text) -> bool:
+    """Whether a supplier's packing breaks its boxes into cartons and bundles
+    when Setup has not said: Oswin and Pushpam yes, every other supplier no."""
+    s = str(supplier_text or "").lower()
+    return any(re.search(rf"\b{key}", s) for key in BUNDLE_SUPPLIERS)
+
+
 def is_oswin(supplier_text) -> bool:
     return bool(re.search(r"oswin", str(supplier_text or ""), re.I))
 

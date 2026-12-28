@@ -1,4 +1,5 @@
-import { FOOT_PT, L, airOf, lenFamilies, PROFORMA_FAMILIES, PROFORMA_ROWS, SIGN_PT, USD, buyerLogoImage, commonOf, ddmm, deliveryMonth, esc, familyOf, fitSheet, fobModeOf, oneIfClose, formGrid, num, perLabel, proformaDateOf, proformaNoOf, proformaRate, sum, usd } from "./common.js";
+import { FOOT_PT, L, airOf, lenFamilies, PROFORMA_FAMILIES, SIGN_PT, USD, buyerLogoImage, commonOf, ddmm, deliveryMonth, esc, familyOf, fitSheet, fobModeOf, formGrid, num, perLabel, proformaDateOf, proformaNoOf, proformaRate, sum, usd } from "./common.js";
+import { signing } from "../logo.js";
 
 /* A band per item group, in the order the invoice runs. A band whose goods have
    no length loses that column, as their moulded-fitting pages do. */
@@ -43,7 +44,22 @@ export const freightTerm = (ctx) => {
   return a.fob ? "TO COLLECT / PAYABLE AT DESTINATION" : a.freightTerms;
 };
 
-export function proforma17Sheet(ctx, bands) {
+/* The workbook their order is kept in: a sheet for every page the PDF prints
+   (V-7.18.4), cut where the PDF cuts it — proformaPages — each with the
+   masthead, the freight block and the contact strip, as the custom invoice's
+   workbook is. Every sheet but the last closes on "Balance c/f...." and the
+   next brings that figure in off the sheet before, by formula. */
+export function proforma17Sheets(ctx, bands) {
+  const pages = proformaPages(bands, PROFORMA_PAGE_ROWS);
+  let prev = null;
+  return pages.map((page, i) => {
+    const { sheet, close } = proformaSheetPage(ctx, page, i, pages.length, prev);
+    prev = { name: sheet.name, close };
+    return sheet;
+  });
+}
+
+function proformaSheetPage(ctx, page, i, of, prev) {
   const E = ctx.EXPORTER;
   const b = ctx.buyer;
   const P = {
@@ -89,7 +105,11 @@ export function proforma17Sheet(ctx, bands) {
   };
   const G = formGrid(8);
   const { row, gap } = G;
+  const last = i === of - 1;
 
+  // The sheet number, top right, once the order runs past one sheet.
+  if (of > 1) row([[6, { v: "", s: P.plain }], [2, { v: `Page ${i + 1}`, s: P.ttl }]]);
+  const logoRow = G.at();
   // The mark stands in this row, so it is given the height to hold it.
   row([[5, { v: "", s: P.plain }], [2, { v: "PURCHASE ORDER", s: P.ttl }], [1, { v: "", s: P.plain }]],
     b.logo ? 46 : undefined);
@@ -112,20 +132,19 @@ export function proforma17Sheet(ctx, bands) {
   gap();
 
   const first = G.at() + 1;
-  let lines = 0;
-  /* The eighths a band's own columns take — the length is worth two of them,
-     and a band without one gives the size all three. */
-  const shapeOf = (band) => (band.lengths ? [1, 1, 2, 1, 1, 1, 1] : [1, 3, 1, 1, 1, 1]);
-  bands.forEach((band) => {
+  page.blocks.forEach((blk, j) => {
+    const { band } = blk;
     row([[8, { v: band.head, s: P.band }]]);
-    const H = band.boxes
-      ? ["CODE", "SIZE (MM)", "PIECES", "Unit Price.", "Per Piece", "Total Value."]
-      : band.lengths
-        ? ["CODE", "SIZE (MM / IN)", "LEN (MM)", "PIECES", "RATE", band.per, "TOTAL VALUE"]
-        : ["CODE", "SIZE (MM)", "PIECES", "RATE", band.per, "TOTAL VALUE"];
     const shape = shapeOf(band);
-    row(H.map((v, i) => [shape[i], { v, s: P.head }]));
-    band.rows.forEach((r) => {
+    if (blk.heads) row(blk.heads.map((v, k) => [shape[k], { v, s: P.head }]));
+    /* A sheet after the first opens its goods with what the sheet before
+       carried forward, in the total column with nothing beside it. */
+    if (j === 0 && prev) {
+      row(shape.map((n, k) => (k === shape.length - 1
+        ? [n, { f: `${prev.name}!H${prev.close}`, s: P.money }]
+        : [n, { v: "", s: P.blank }])));
+    }
+    blk.rows.forEach((r) => {
       const line = G.at() + 1;
       const per100 = fobModeOf(r.it) !== "piece";
       const cells = [
@@ -142,22 +161,24 @@ export function proforma17Sheet(ctx, bands) {
         [1, { f: `E${line}*F${line}${per100 ? "/100" : ""}`, s: P.money }],
       );
       row(cells);
-      lines += 1;
     });
   });
-  // The rest of the frame, ruled and empty, keeping the last band's columns.
-  const fillShape = bands.length ? shapeOf(bands[bands.length - 1]) : [8];
-  for (let i = lines; i < PROFORMA_ROWS; i++) row(fillShape.map((n) => [n, { v: "", s: P.blank }]));
-  const last = G.at();
-  row([[5, { v: "", s: { border: "lt" } }], [2, { v: proformaTotalLabel(ctx), s: P.totLbl }],
-    [1, { f: first <= last ? `SUM(H${first}:H${last})` : "0", s: P.tot }]]);
+  // The rest of the frame, ruled and empty, keeping the last band's columns —
+  // the same depth the PDF's page has.
+  const lastBlk = page.blocks[page.blocks.length - 1];
+  const fillShape = lastBlk ? shapeOf(lastBlk.band) : [8];
+  for (let k = page.used; k < PROFORMA_PAGE_ROWS; k++) row(fillShape.map((n) => [n, { v: "", s: P.blank }]));
+  const lastLine = G.at();
+  const close = G.at() + 1;
+  row([[5, { v: "", s: { border: "lt" } }], [2, { v: last ? proformaTotalLabel(ctx) : "Balance c/f....", s: P.totLbl }],
+    [1, { f: first <= lastLine ? `SUM(H${first}:H${lastLine})` : "0", s: P.tot }]]);
   row([[5, { v: "", s: { border: "lb" } }], [2, { v: "", s: P.boxB }], [1, { v: "", s: P.boxBR }]]);
   gap();
 
   /* The freight terms, and beside them the space the order is signed in — the
      name that stood over it is off at the client's request, as it is on the
      printed form, so the sheet and the paper stay the same sheet. The space
-     below stays clear: that is where the stamp and the signature go. */
+     below stays clear: their signature and stamp go on the PDF only. */
   row([[1, { v: airOf(ctx) ? "AIR FREIGHT" : "FREIGHT", s: P.frLbl }], [3, { v: freightTerm(ctx), s: P.frVal }],
     [4, { v: "", s: P.signTop }]]);
   row([[1, { v: shipLabel(ctx), s: P.frLblB }], [3, { v: deliveryMonth(ctx), s: P.frValB }],
@@ -168,21 +189,23 @@ export function proforma17Sheet(ctx, bands) {
     row([[8, { v: l.text, s: P.foot }]], FOOT_PT);
   });
 
-  // A form that just runs over comes off one page, as the preview prints it.
-  return oneIfClose(fitSheet({
-    name: "Proforma",
+  const logo = buyerLogoImage(b);
+  const sheet = fitSheet({
+    name: of > 1 ? `Page${i + 1}` : "Proforma",
     rows: G.rows,
     merges: G.merges,
     heights: G.heights,
     widths: Array(8).fill(11.5),
     defaultRowHeight: 14.25,
     colStyle: { font: "ref", border: false, valign: "center" },
-    image: buyerLogoImage(b),
+    image: logo ? { ...logo, row: logoRow } : null,
+    // Each sheet is one page of the order, so each prints on one sheet of A4.
     page: {
-      paper: 9, orientation: "portrait", fit: true, fitH: 0,
+      paper: 9, orientation: "portrait", fit: true, fitW: 1, fitH: 1,
       margins: { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 },
     },
-  }, { widen: false }), 1.25);
+  }, { widen: false });
+  return { sheet, close };
 }
 
 /* A blank line in the form, matching the worksheet's own gap rows. */
@@ -378,12 +401,20 @@ export const B_17 = (ctx) => {
      the name off, so the run beside the freight box is left empty and only the
      space below it stands — that is where the stamp and the signature go once
      it is printed. The contact strip ends every sheet, as it does on theirs. */
+  /* Their signature and round stamp, as they sign and stamp their own order
+     (V-7.18.4): set in that space on every page, the stamp over the left of
+     the signature. The PDF and the preview carry them; the Excel and Word
+     copies are built unsigned (logo.js · unsigned) and leave the space clear. */
+  const scans = signing() && (b.signature || b.stamp)
+    ? `<div class="bpo-scans">${b.stamp ? `<img class="bpo-stamp" src="${esc(b.stamp)}" alt="">` : ""}${
+      b.signature ? `<img class="bpo-sig" src="${esc(b.signature)}" alt="">` : ""}</div>`
+    : "";
   const foot = `${SPACE}
         <tr class="sig"><td class="bx" colspan="4">${bpoBox([
           [[25, "c b", airOf(ctx) ? "AIR FREIGHT" : "FREIGHT"], [75, null, esc(freightTerm(ctx))]],
           [[25, "c b", shipLabel(ctx)], [75, null, esc(deliveryMonth(ctx))]],
         ])}</td>
-          <td class="nb c sign" colspan="4"></td></tr>
+          <td class="nb c sign" colspan="4">${scans}</td></tr>
         ${SIGN_SPACE}
         ${footerOf(ctx).map((l) => `${l.spaced ? FOOT_SPACE : ""}<tr class="ft"><td class="nb c foot" colspan="8">${esc(l.text)}</td></tr>`).join("")}`;
 
@@ -405,5 +436,5 @@ export const B_17 = (ctx) => {
     </table></div>`;
   }).join("");
 
-  return { name: "Proforma_Invoice", html, sheet: proforma17Sheet(ctx, bands), page: "portrait" };
+  return { name: "Proforma_Invoice", html, sheets: proforma17Sheets(ctx, bands), page: "portrait" };
 };

@@ -326,6 +326,21 @@ def _pct_or_none(v, what="GST %"):
     return n
 
 
+def _yes_no_or_none(v):
+    """A Yes / No that may be left unset (None): Setup → Suppliers → Bundles,
+    where unset reads as the default for the supplier (V-7.18.4)."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, str):
+        low = v.strip().lower()
+        if low in ("yes", "y", "true", "1"):
+            return True
+        if low in ("no", "n", "false", "0"):
+            return False
+        raise ValueError("Bundles must be Yes or No")
+    return bool(v)
+
+
 def _yes_no(v):
     """Setup's Yes / No select, or a real boolean. Nothing given reads as Yes —
     every supplier was costed with cartons before the choice existed."""
@@ -361,6 +376,9 @@ class SupplierBase(BaseModel):
     # V-7.18.3: direct cost of processing on the cost sheet, % of the raw
     # materials' value (None = not set).
     processing_pct: Optional[float] = None
+    # V-7.18.4: cartons-and-bundles break-up on its packing (None = the
+    # default for the supplier: Oswin and Pushpam yes, others no).
+    bundles: Optional[bool] = None
     # V-7.14.0: the GST office the LUT's GST declaration is addressed to.
     gst_office: str = ""
 
@@ -389,6 +407,11 @@ class SupplierBase(BaseModel):
     def _cartons_unset_is_yes(cls, v):
         return _yes_no(v)
 
+    @field_validator("bundles", mode="before")
+    @classmethod
+    def _bundles_yes_no(cls, v):
+        return _yes_no_or_none(v)
+
 
 class SupplierCreate(SupplierBase):
     pass
@@ -409,6 +432,7 @@ class SupplierUpdate(BaseModel):
     cartons: Optional[bool] = None
     commission_pct: Optional[float] = None
     processing_pct: Optional[float] = None
+    bundles: Optional[bool] = None
     gst_office: Optional[str] = None
 
     @field_validator("gst_pct", mode="before")
@@ -431,6 +455,11 @@ class SupplierUpdate(BaseModel):
     def _cartons_yes_no(cls, v):
         return _yes_no(v)
 
+    @field_validator("bundles", mode="before")
+    @classmethod
+    def _bundles_yes_no(cls, v):
+        return _yes_no_or_none(v)
+
 
 class Supplier(SupplierBase, ORMModel):
     id: str
@@ -440,7 +469,8 @@ class Supplier(SupplierBase, ORMModel):
 # The buyer's own letterhead — what their purchase order (document 17) prints
 # around the goods. Blank is normal: only a buyer whose form we reproduce needs
 # to have them filled in.
-BUYER_LETTERHEAD = ("tagline", "ac_code", "abn", "acn", "tel", "fax", "web", "email", "po_box", "logo")
+BUYER_LETTERHEAD = ("tagline", "ac_code", "abn", "acn", "tel", "fax", "web", "email", "po_box", "logo",
+                    "signature", "stamp")
 
 
 class BuyerBase(BaseModel):
@@ -462,6 +492,8 @@ class BuyerBase(BaseModel):
     email: str = ""
     po_box: str = ""
     logo: str = ""
+    signature: str = ""
+    stamp: str = ""
     ports: list[str] = Field(default_factory=list)
 
     @field_validator("our_reference", *BUYER_LETTERHEAD, mode="before")
@@ -502,6 +534,8 @@ class BuyerUpdate(BaseModel):
     email: Optional[str] = None
     po_box: Optional[str] = None
     logo: Optional[str] = None
+    signature: Optional[str] = None
+    stamp: Optional[str] = None
     ports: Optional[list[str]] = None
 
 

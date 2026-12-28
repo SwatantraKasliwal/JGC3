@@ -44,7 +44,7 @@ BUYER_FIELDS = ("name", "brand", "country", "curr", "ship_to", "addr", "order_no
 # see the buyer branch of `import_masters` for why blanks are filled in even
 # when the rest of the record is left alone.
 BUYER_LETTERHEAD = ("tagline", "ac_code", "abn", "acn", "tel", "fax", "web",
-                    "email", "po_box", "logo")
+                    "email", "po_box", "logo", "signature", "stamp")
 
 
 def load_seed(path: Path | None = None) -> dict:
@@ -79,6 +79,8 @@ def import_masters(db: Session, seed: dict | None = None,
             obj = models.Supplier(**{f: row.get(f, "") for f in SUPPLIER_FIELDS})
             # The cost sheet's direct processing cost %, as the client's sheet has it (V-7.18.3).
             obj.processing_pct = calc.default_processing_pct(f"{obj.code} {obj.name}")
+            # Cartons-and-bundles break-up on its packing: Oswin and Pushpam (V-7.18.4).
+            obj.bundles = calc.default_bundles(f"{obj.code} {obj.name}")
             db.add(obj)
             by_code[key] = obj
             stats["suppliers"]["created"] += 1

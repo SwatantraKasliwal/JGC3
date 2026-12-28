@@ -255,6 +255,15 @@ export const PRINT_CSS = `${SHEET_FONT_CSS}
      under it comes out clear, to be stamped and signed once it is printed. */
   table.bpo tr.sig td { vertical-align: top; }
   table.bpo .sign { font-size: 7pt; padding-top: 1px; }
+  /* The buyer's signature and round stamp (V-7.18.4): laid over the space
+     under the freight block without taking room of their own — the box is no
+     height, so the page keeps the depth it always had. As on their own order,
+     the signature runs across the last three columns and the stamp stands at
+     the head of them, over its left end. */
+  table.bpo td.sign { position: relative; overflow: visible; }
+  table.bpo .bpo-scans { position: relative; height: 0; }
+  table.bpo .bpo-sig { position: absolute; right: 2%; top: 0; height: 48pt; width: auto; }
+  table.bpo .bpo-stamp { position: absolute; left: 22%; top: 6pt; height: 42pt; width: auto; z-index: 1; }
   /* The contact strip is small print set close — four lines that read as one
      block, not four rows of the grid above them. */
   table.bpo tr.ft td { padding: 0 4px; line-height: 1.5; }
@@ -822,7 +831,8 @@ export const PRINT_CSS = `${SHEET_FONT_CSS}
   .dl table.bx td { border: 1px solid #000 !important; padding: 2px 5px; }
   /* Their contact strip: Calibri 11 in their red, as large as the letter (V-7.13.0). */
   .dl .dlfoot { margin-top: 2px; font-size: 11pt; color: #c00000 !important; }
-  .dl .dlfoot td { font-size: 11pt; line-height: 1.22; white-space: nowrap; }
+  /* The cells carry the red themselves (V-7.18.4): the page's td rule sets them black. */
+  .dl .dlfoot td { font-size: 11pt; line-height: 1.22; white-space: nowrap; color: #c00000 !important; }
   /* Their scanned letterhead across the width of the text (letterheadBlock). */
   .dl .lhimg { width: 100%; height: auto; display: block; clip-path: inset(0 0.32% 0 0); }
   .dl .dlfoot .r { text-align: right; }

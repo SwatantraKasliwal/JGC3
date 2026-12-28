@@ -71,8 +71,9 @@ export function customsInvoiceSheets(ctx) {
     inr: rule("hair", "hair", "ref9", { fmt: RUPEE }),
     pct: rule("hair", "hair", "ref9", { align: "center", fmt: CI_PCT }),
     fill: V,
-    totL: rule("", "thin", "ref9b", { align: "center" }),
-    totV: rule("", "thin", "ref9"),
+    // The totals line is boxed all round, as the PDF rules it (V-7.18.4).
+    totL: rule("thin", "thin", "ref9b", { align: "center" }),
+    totV: rule("thin", "thin", "ref9"),
     sumU: { ...F, font: "ref9", border: { l: "thin", r: "thin", t: "thin", b: "double" }, fmt: CI_USDT },
     sumR: { ...F, font: "ref9", border: { l: "thin", r: "thin", t: "thin", b: "double" }, fmt: RUPEE },
   };
@@ -331,7 +332,7 @@ export function customsInvoiceSheets(ctx) {
       const at = g.at() + 1;
       if (!hsn) {                                    // a reserved line, ruled but empty
         const e = { ...C.txt, border: "box" };
-        g.row([[1, { v: "", s: C.txt }], [2, { v: "", s: e }], [1, { v: "", s: e }], [1, { v: "", s: e }],
+        g.row([[1, { v: "", s: { ...C.txt, border: "l" } }], [2, { v: "", s: e }], [1, { v: "", s: e }], [1, { v: "", s: e }],
           [2, { v: "", s: e }], [1, { v: "", s: e }], [1, { v: "", s: e }], [1, { v: "", s: e }],
           [1, { v: "", s: e }]], 13.5);
         return;
@@ -342,7 +343,7 @@ export function customsInvoiceSheets(ctx) {
       };
       /* A code's line is typed plain against its own bold heading — only the
          words on this block are set in bold, never the figures. */
-      g.row([[1, { v: "", s: C.txt }], [2, box(`HSN CODE : ${hsn}`, C.lbl)],
+      g.row([[1, { v: "", s: { ...C.txt, border: "l" } }], [2, box(`HSN CODE : ${hsn}`, C.lbl)],
         [1, { f: agg("E"), s: { ...C.txt, border: "box", align: "center", fmt: "0" } }],
         [1, { f: agg("G"), s: { ...C.txt, border: "box", fmt: CI_USDT } }],
         [2, { f: agg("I"), s: { ...C.txt, border: "box", fmt: RUPEE } }],
@@ -355,7 +356,9 @@ export function customsInvoiceSheets(ctx) {
     // The line the breakup adds up on is closed off under it, as the totals are.
     const dbl = { l: "thin", r: "thin", t: "thin", b: "double" };
     const totB = (f, extra = {}) => ({ f, s: { ...C.txt, border: dbl, ...extra } });
-    g.row([[1, { v: "", s: C.txt }], [2, box("TOTAL", C.lbl)],
+    // The frame's left edge runs on beside the breakup (V-7.18.4), and TOTAL is
+    // closed off under it with the same double rule as its figures.
+    g.row([[1, { v: "", s: { ...C.txt, border: "l" } }], [2, { v: "TOTAL", s: { ...C.lbl, border: dbl } }],
       [1, totB(down("D"), { align: "center", fmt: "0" })],
       [1, totB(down("E"), { fmt: CI_USDT })],
       [2, totB(down("F"), { fmt: RUPEE })],
@@ -445,7 +448,7 @@ export function customsInvoiceSheets(ctx) {
     }
     closeInvoice(g2, {
       first: p2First, last: p2Last,
-      lead: fobBox ? { f: `I${totRow}`, s: { ...C.lblC, border: "lr", fmt: RUPEE } } : { v: "", s: { ...C.lblC, border: "lr" } },
+      lead: fobBox ? { f: `I${totRow}`, s: { ...C.lblC, border: "box", fmt: RUPEE } } : { v: "", s: { ...C.lblC, border: "box" } },
       refs: (hsn, col) => [rangeRefs(hsnRuns(p1, CI_P1_TOP, hsn), col, "Page1"), rangeRefs(hsnRuns(p2, CI_P2_TOP, hsn), col, "")].filter(Boolean).join(","),
       reserve: true,
     });
@@ -745,7 +748,7 @@ export function customsInvoiceHtml(ctx) {
       ${td("TAXABLE VALUE (INR)", "k bx c", 2)}${td("CGST", "k bx c")}${td("SGST", "k bx c")}
       ${td("IGST", "k bx c")}${td("TOTAL GST", "k bx c")}</tr>
     ${breakup}
-    <tr>${td("", "lf")}${td("TOTAL", "k bx", 2)}${td(ciInt(sum(rows, "pieces")), "bx c dbl")}
+    <tr>${td("", "lf")}${td("TOTAL", "k bx dbl", 2)}${td(ciInt(sum(rows, "pieces")), "bx c dbl")}
       ${td(ciUsd(fobUsd), "bx r dbl")}${td(ciInr(taxTot), "bx r dbl", 2)}${td(ciInr(0), "bx r dbl")}${td(ciInr(0), "bx r dbl")}
       ${td(ciInr(gstAll), "bx r dbl")}${td(ciInr(gstAll), "bx r dbl")}</tr>
     <tr>${td("", "lf bb")}${td(esc(amountWords(fobUsd, "US DOLLARS", "CENTS", false)), "rt0 bb", 10)}</tr>

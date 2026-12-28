@@ -50,7 +50,9 @@ const docs = await server.ssrLoadModule("/src/lib/docs.js");
 const C = await server.ssrLoadModule("/src/lib/docs/common.js");
 const SEQ = await server.ssrLoadModule("/src/lib/sequence.js");
 const XL = await server.ssrLoadModule("/src/lib/xlsx.js");
-await (await server.ssrLoadModule("/src/lib/logo.js")).primeLogo();
+const await_logo = await server.ssrLoadModule("/src/lib/logo.js");
+await await_logo.primeLogo();
+const D17 = await server.ssrLoadModule("/src/lib/docs/doc17.js");
 
 /* ---- the demo shipment ---------------------------------------------------- */
 const item = (id, o) => ({
@@ -1012,8 +1014,12 @@ const orderCtx = poCtx({ po: "PO-B", items: D.items, buyers: D.buyers, suppliers
 const AIR_NOS = ["10", "11", "14", "16A", "17", "18", "19", "21", "22", "26A", "30", "31", "33"];
 // The papers that change under LUT, laid out from the LUT demo (V-7.14.0).
 const LUT_NOS = ["8", "8A", "18"];
+// The proforma signed and stamped as Corecomp sign theirs, off the seed (V-7.18.4).
+const SEED_BUYER = JSON.parse(fs.readFileSync(path.join(ROOT, "../backend/app/data/masters_seed.json"), "utf8")).buyers[0] || {};
+const signedCtx = { ...ctx, buyer: { ...ctx.buyer, signature: SEED_BUYER.signature || "", stamp: SEED_BUYER.stamp || "" } };
 const written = [];
-for (const [no, c, tag] of [...NOS.map((n) => [n, docs.isPoDoc(n) ? orderCtx : ctx, ""]), ...AIR_NOS.map((n) => [n, airCtx, "air-"]), ...LUT_NOS.map((n) => [n, lutCtx, "lut-"])]) {
+for (const [no, c, tag] of [...NOS.map((n) => [n, docs.isPoDoc(n) ? orderCtx : ctx, ""]), ...AIR_NOS.map((n) => [n, airCtx, "air-"]), ...LUT_NOS.map((n) => [n, lutCtx, "lut-"]),
+  ["17", signedCtx, "signed-"]]) {
   const key = `${tag}${no}`;
   // ONLY=10,air-18 lays out just those papers, for a quick look while working on them.
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(key)) continue;
@@ -1232,6 +1238,40 @@ async function wordChecks() {
     }
   }
 }
+
+/* V-7.18.4 · the proforma (17): the buyer's signature and stamp on every page of
+   the PDF and nowhere in Excel or Word, and a sheet in its workbook for every
+   page the PDF prints. Our own scans (13, 19, 21, 27, 30) likewise. */
+group("Signatures & proforma sheets (V-7.18.4)", () => {
+  const A = "Signatures & proforma sheets (V-7.18.4)";
+  const LG = await_logo;
+  const DOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const sc = { ...ctx, buyer: { ...ctx.buyer, signature: DOT, stamp: DOT } };
+  const signed = html("17", sc);
+  const pagesN = (signed.match(/class="bpo-page"/g) || []).length;
+  check(A, "17: signature and stamp on every page of the PDF", (signed.match(/class="bpo-sig"/g) || []).length === pagesN
+    && (signed.match(/class="bpo-stamp"/g) || []).length === pagesN, `${pagesN} pages`);
+  const plain = LG.unsigned(() => parts("17", sc));
+  check(A, "17: neither in the Excel or Word build", !/bpo-sig|bpo-stamp/.test(plain.map((p) => p.html).join("")));
+  check(A, "17: a buyer without them prints none", !/bpo-sig/.test(html("17")));
+  check(A, "17: one sheet for one page", (parts("17", sc)[0].sheets || []).length === pagesN);
+  // Thirty times the goods run to several pages: a sheet each, carried forward by formula.
+  const bands = D17.proformaBands(sc).map((b) => ({ ...b, rows: Array.from({ length: 30 }, () => b.rows).flat() }));
+  const many = D17.proforma17Sheets(sc, bands);
+  const flat = (sh) => sh.rows.flat().filter(Boolean);
+  check(A, "17: a long order is a sheet per page, Page1…", many.length > 1 && many.every((sh, i) => sh.name === `Page${i + 1}`), many.map((sh) => sh.name).join(", "));
+  check(A, "…each closing on Balance c/f but the last", many.slice(0, -1).every((sh) => flat(sh).some((c) => c.v === "Balance c/f....")) && flat(many[many.length - 1]).some((c) => c.v === "Total"));
+  check(A, "…and each after the first bringing the last one's figure in", many.slice(1).every((sh, i) => flat(sh).some((c) => typeof c.f === "string" && c.f.startsWith(`Page${i + 1}!H`))));
+  check(A, "…with no picture but the buyer's mark", many.every((sh) => !(sh.images || []).length));
+  // Our own pair: in the PDF build, gone from the Excel and Word one.
+  for (const no of ["30"]) {
+    const on = parts(no), off = LG.unsigned(() => parts(no));
+    const pics = (ps) => ps.flatMap((p) => p.sheets || [p.sheet]).filter(Boolean).flatMap((sh) => [...(sh.images || []), sh.image]).filter(Boolean).map((i) => i.name);
+    check(A, `${no}: signature in the PDF build`, /data:image\/png/.test(on.map((p) => p.html).join("")) && pics(on).includes("Signature"));
+    check(A, `${no}: no signature or stamp in the Excel / Word build`, !pics(off).includes("Signature") && !pics(off).includes("Stamp")
+      && off.map((p) => p.html).join("").length < on.map((p) => p.html).join("").length);
+  }
+});
 
 /* ---- the report ------------------------------------------------------------------ */
 const failed = results.filter((r) => !r.ok);

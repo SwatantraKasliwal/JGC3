@@ -1,4 +1,4 @@
-import { numCell, L, bandOpener, P7, RUPEE, bcDescription, ddmm, esc, fitSheet, hsnText, hsnValue, pctText, poBannerList, poStack, sum, supplierTax, wbRupee } from "./common.js";
+import { numCell, L, bandOpener, P7, RUPEE, bcDescription, ddmm, esc, fitSheet, hsnText, hsnValue, pctText, poBannerList, poStack, priceListDateOf, sum, supplierTax, wbRupee } from "./common.js";
 
 /* The GST the sheet closes on. Each supplier's lines are taxed at its own
    rate (18 % unless Setup → Suppliers gives it one), and under the heads its
@@ -26,7 +26,10 @@ export function purchaseGst(ctx, rows) {
 
 /* Doc 8 · Purchase (Supplier) — against 8-Purchase.xlsx. The packing sheet
    without the volumes and weights, and with what we pay the factory on the end:
-   the price columns are headed with the date the rate was agreed, and the sheet
+   the price columns are headed with the date the rate was agreed — the
+   supplier price list the orders were priced from (V-7.18.4; it printed the
+   invoice date before), the invoice date only for an item never repriced —
+   and the sheet
    closes on TOTAL → IGST @ 18% → INV VALUE, all three by formula. */
 export function supplierPurchaseSheet(ctx, rows) {
   const S = {
@@ -47,7 +50,7 @@ export function supplierPurchaseSheet(ctx, rows) {
       H("SIZE "), H("LENGTH"), { v: "PACKING ", s: S.headL }, { v: "", s: S.headR },
       { v: "DESCRIPTION", s: S.headT }, { v: "BAR CODES", s: S.headT }, { v: "HSN CODE", s: S.headT },
       { v: "QUANTITY", s: S.headL }, { v: "", s: S.headR },
-      { v: ddmm(ctx.inv.date), s: S.head }, { v: "", s: S.head }],
+      { v: ddmm(priceListDateOf(ctx, rows)), s: S.head }, { v: "", s: S.head }],
     [{ v: "", s: S.headW }, { v: "", s: S.headW },
       { v: firstBand, s: S.bandC }, { v: "", s: S.bandD }, { v: "", s: S.bandD },
       H("MM / IN"), H("MM"), H("UNIT"), H("BOX"),
@@ -182,7 +185,7 @@ export const B_8 = (ctx) => {
       <tr><th rowspan="2">SR. NO.</th><th rowspan="2">PO NO.</th><th>CODE</th><th>GD CODE</th><th>OSWIN CODE</th>
         <th>SIZE</th><th>LENGTH</th><th colspan="2">PACKING</th>
         <th rowspan="2">DESCRIPTION</th><th rowspan="2">BAR CODES</th><th rowspan="2">HSN CODE</th>
-        <th colspan="2">QUANTITY</th><th colspan="2">${esc(ddmm(ctx.inv.date))}</th></tr>
+        <th colspan="2">QUANTITY</th><th colspan="2">${esc(ddmm(priceListDateOf(ctx, rows)))}</th></tr>
       <tr class="hd2"><th class="gd" colspan="3">${esc(rows[0]?.blockHead || "")}</th>
         <th>MM / IN</th><th>MM</th><th>UNIT</th><th data-k="packbox">BOX</th>
         <th data-k="qty">PCS</th><th data-k="box">BOX</th>

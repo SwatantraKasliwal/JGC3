@@ -283,6 +283,9 @@ export function marksStart(ctx) { const m = (ctx.inv.ship?.marks || "").match(/(
 
 export function supFor(ctx, id) { return ctx.SUPPLIERS.find((s) => s.id === id) || {}; }
 
+/* Cartons-and-bundles break-up on a supplier's packing (V-7.18.4). */
+export { supplierBundles } from "../constants.js";
+
 /* The order reference a buyer-stage document prints. A PO-stage context
    (Documents → PO Reports) is built around one purchase order, so that number
    is the reference; the invoice-stage contexts fall back to the buyer's own
@@ -669,10 +672,23 @@ export const ddmmyy = (s) => { if (!s) return ""; const d = new Date(s); return 
    order was priced from (Other Reports → Price list) — `field` "fobFrom" for
    our own list, the FOB Sales is headed with — the latest where the
    lines come from more than one. An order whose items were never repriced
-   has no price-list date and keeps the order's own date. */
+   has no price-list date and keeps the order's own date.
+
+   V-7.18.4: a row that names the orders it came from (`pos`) reads only those
+   orders' lines — the supplier Purchase sheet (8) is headed with the price
+   list of the orders its invoice cleared, not of every order for the item. */
 export function priceListDateOf(ctx, rows, field = "priceFrom") {
-  const ids = new Set((rows || []).map((r) => r.it?.id));
-  const d = (ctx.buyerMaster || []).filter((l) => ids.has(l.itemId))
+  const want = new Map();
+  (rows || []).forEach((r) => {
+    const id = r.it?.id;
+    if (id == null) return;
+    const pos = Array.isArray(r.pos) && r.pos.length ? r.pos.map(String) : null;
+    const had = want.get(id);
+    // One row for the item with no orders named reads all of them.
+    want.set(id, had === null || !pos ? null : new Set([...(had || []), ...pos]));
+  });
+  const d = (ctx.buyerMaster || []).filter((l) => want.has(l.itemId)
+    && (want.get(l.itemId) === null || want.get(l.itemId).has(String(l.po))))
     .map((l) => l.item?.[field] || "").reduce((a, b) => (b > a ? b : a), "");
   return d || ctx.inv.date;
 }
@@ -1516,14 +1532,24 @@ export const commonOf = (arr, pick) => {
 };
 
 /* The form gives the street two lines and the town its own field, so an
-   address held as one string is broken at a comma near the middle. */
-export const ewAddr = (addr) => {
+   address held as one string is broken at a comma near the middle.
+
+   V-7.18.4: at the comma that leaves the two lines nearest the same length —
+   the 24-character cap it had left "5 - 1," alone on the first line and
+   crowded the rest onto the second. `tail` is what the caller sets after the
+   second line (the letters add the town and the PIN), so the balance counts it. */
+export const ewAddr = (addr, tail = "") => {
   const parts = String(addr || "").split(",").map((s) => s.trim()).filter(Boolean);
   if (parts.length < 2) return [parts[0] || "", ""];
-  let n = 1;                                   // the first part always starts line one
-  let len = parts[0].length;
-  while (n < parts.length - 1 && len + parts[n].length <= 24) { len += parts[n].length + 2; n += 1; }
-  return [`${parts.slice(0, n).join(", ")},`, parts.slice(n).join(", ")];
+  const extra = String(tail || "").trim().length;
+  let best = 1, gap = Infinity;
+  for (let n = 1; n < parts.length; n += 1) {
+    const a = parts.slice(0, n).join(", ").length + 1;
+    const b = parts.slice(n).join(", ").length + (extra ? extra + 1 : 0);
+    // On a tie the first line takes the longer share.
+    if (Math.abs(a - b) < gap || (Math.abs(a - b) === gap && a > b)) { best = n; gap = Math.abs(a - b); }
+  }
+  return [`${parts.slice(0, best).join(", ")},`, parts.slice(best).join(", ")];
 };
 
 /* What the consignment is called on the bill — every range of the factory's
@@ -1816,7 +1842,9 @@ export const LETTER_DATE = (s) => (s ? new Date(s).toLocaleDateString("en-US", {
      Item                                    | No of Packages / Cartons | Shipping Marks
      PP EXTRUDED PIPES : BOTH SIDE THREADED  | 184                      | GDW Nos.: 12001-12184
      Total                                   | 194                      |                      */
-export const DESPATCH_HEAD = ["Item", "No of Packages / Cartons", "Shipping Marks"];
+/* V-7.18.4: each group's gross weight and volume beside its marks, for every
+   supplier — as the pickup letter (11A) has them. */
+export const DESPATCH_HEAD = ["Item", "No of Packages / Cartons", "Shipping Marks", "Gross Weight (kgs)", "Volume (M3)"];
 export function despatchTable(ctx, arr) {
   const mark = shipMark(ctx);
   const runsOf = (rows) => {
@@ -1844,8 +1872,12 @@ export function despatchTable(ctx, arr) {
     item: g.name || ewGoods(g.rows), boxes: sum(g.rows, "boxes"), mark, nos: runsOf(g.rows),
     gross: sum(g.rows, "grossTotal"), vol: sum(g.rows, "volTotal"),
   })).filter((g) => g.boxes || g.nos);
-  const rows = kept.map((g) => [g.item, String(g.boxes), g.nos ? [mark, `Nos.: ${g.nos}`].filter(Boolean).join(" ") : ""]);
-  return { rows, total: ["Total", String(sum(arr, "boxes")), ""], groups: kept };
+  const rows = kept.map((g) => [g.item, String(g.boxes), g.nos ? [mark, `Nos.: ${g.nos}`].filter(Boolean).join(" ") : "",
+    num(g.gross, 3), num(g.vol, 2)]);
+  return {
+    rows, groups: kept,
+    total: ["Total", String(sum(arr, "boxes")), "", num(sum(arr, "grossTotal"), 3), num(sum(arr, "volTotal"), 2)],
+  };
 }
 
 /* The letterhead itself — the name in Centaur maroon with the mark against the
@@ -2008,20 +2040,17 @@ export function signedLetterRows(G, E, who = "Proprietor") {
 
 const despatchTableHtml = (ctx, arr) => {
   const { rows, total } = despatchTable(ctx, arr);
-  const tr = (cells, b) => `<tr>${cells.map((v, i) => `<td class="${[i ? "mid" : "", b ? "b" : ""].filter(Boolean).join(" ")}">${esc(v) || "&nbsp;"}</td>`).join("")}</tr>`;
-  return `<table class="bx mk">${tr(DESPATCH_HEAD, true)}${rows.map((r) => tr(r)).join("")}${tr(total, true)}</table>`;
+  // The figures stand right, the heading over them centred.
+  const cls = (i, b) => (i === 0 ? "" : i >= 3 && !b ? "r" : "mid");
+  const tr = (cells, b, head) => `<tr>${cells.map((v, i) => `<td class="${[cls(i, head), b ? "b" : ""].filter(Boolean).join(" ")}">${esc(v) || "&nbsp;"}</td>`).join("")}</tr>`;
+  return `<table class="bx mk">${tr(DESPATCH_HEAD, true, true)}${rows.map((r) => tr(r)).join("")}${tr(total, true)}</table>`;
 };
 
 export function despatch11Block(ctx, sid, arr) {
   if (airOf(ctx)) return despatch11AirBlock(ctx, sid);
   const sp = supFor(ctx, sid);
   const E = ctx.EXPORTER;
-  const [addr1, addr2] = ewAddr(sp.addr);
-  // The town is only added if the street lines have not already named it.
-  const place = String(sp.place || "");
-  const named = place && addr2.toLowerCase().includes(place.toLowerCase());
-  const to = [`Messrs. ${sp.name || ""},`, addr1, [addr2, named ? "" : place, sp.pin].filter(Boolean).join(" ").replace(/\s+/g, " ")]
-    .filter(Boolean).map(esc).join("<br>");
+  const to = despatchTo(sp).map(esc).join("<br>");
 
   const step = (n, body) => `<tr><td class="n">${n})</td><td>${body}</td></tr>`;
   /* A whole page, the contact strip at its foot as on the declarations: the
@@ -2368,11 +2397,14 @@ export function letterSheet(name, G, widths, images, { mark: withMark = true, li
 
 /* The addressee block both forms of the letter open with. */
 export function despatchTo(sp) {
-  const [addr1, addr2] = ewAddr(sp.addr);
+  // The town is only added if the street lines have not already named it; it
+  // and the PIN follow the second line, so the split counts them (V-7.18.4).
   const place = String(sp.place || "");
-  const named = place && addr2.toLowerCase().includes(place.toLowerCase());
+  const named = place && String(sp.addr || "").toLowerCase().includes(place.toLowerCase());
+  const tail = [named ? "" : place, sp.pin].filter(Boolean).join(" ");
+  const [addr1, addr2] = ewAddr(sp.addr, tail);
   return [`Messrs. ${sp.name || ""},`, addr1,
-    [addr2, named ? "" : place, sp.pin].filter(Boolean).join(" ").replace(/\s+/g, " ")].filter(Boolean);
+    [addr2, tail].filter(Boolean).join(" ").replace(/\s+/g, " ")].filter(Boolean);
 }
 
 /* What their air letter sets in bold among the instructions: the transporter,
@@ -2484,11 +2516,7 @@ export function despatch11Sheet(ctx, sid, arr) {
   if (airOf(ctx)) return despatch11AirSheet(ctx, sid);
   const sp = supFor(ctx, sid);
   const E = ctx.EXPORTER;
-  const [addr1, addr2] = ewAddr(sp.addr);
-  const place = String(sp.place || "");
-  const named = place && addr2.toLowerCase().includes(place.toLowerCase());
-  const to = [`Messrs. ${sp.name || ""},`, addr1,
-    [addr2, named ? "" : place, sp.pin].filter(Boolean).join(" ").replace(/\s+/g, " ")].filter(Boolean);
+  const to = despatchTo(sp);
 
   const G = formGrid(6);
   const { row, gap } = G;
@@ -2511,15 +2539,17 @@ export function despatch11Sheet(ctx, sid, arr) {
   line("With reference to the above, we give hereunder the dispatch instructions:");
   gap();
 
-  /* The marks as a table under the instruction: the item over two columns,
-     the packages in one, the marks over the last two. */
+  /* The marks as a table under the instruction, a column each: the item, the
+     packages, the marks, the gross weight and the volume (V-7.18.4). */
   row([[1, { v: "1)", s: DL.step }], [5, { v: "All Packages to be marked as under:", s: DL.body }]]);
   gap(2.25);
   const { rows: mk, total } = despatchTable(ctx, arr);
   const mid = { ...DL.bx, align: "center" }, midB = { ...DL.bxB, align: "center" };
-  [[DESPATCH_HEAD, true], ...mk.map((r) => [r, false]), [total, true]].forEach(([[item, pk, nos], b]) => {
-    row([[1, { v: "", s: DL.body }], [2, { v: item, s: b ? DL.bxB : DL.bx }], [1, { v: pk, s: b ? midB : mid }],
-      [2, { v: nos, s: b ? midB : mid }]]);
+  const rt = { ...DL.bx, align: "right" }, rtB = { ...DL.bxB, align: "right" };
+  [[DESPATCH_HEAD, true, true], ...mk.map((r) => [r, false]), [total, true]].forEach(([[item, pk, nos, gross, vol], b, head]) => {
+    const fig = head ? midB : b ? rtB : rt;
+    row([[1, { v: "", s: DL.body }], [1, { v: item, s: b ? DL.bxB : DL.bx }], [1, { v: pk, s: b ? midB : mid }],
+      [1, { v: nos, s: b ? midB : mid }], [1, { v: gross, s: fig }], [1, { v: vol, s: fig }]]);
   });
   gap(6);
   step(2, "Book the consignment for delivery at JNPT/Dhronagiri (Door Delivery)");
@@ -2581,6 +2611,14 @@ export const ACC = '_ * #,##0.00_ ;_ * \\-#,##0.00_ ;_ * "-"??_ ;_ @_ ';
 /* A 20ft container's usable volume. Their sheet types it in and takes the
    balance off it, so it stays a cell the client can overwrite for a 40ft. */
 export const CONTAINER_CBM = 29;
+/* V-7.18.4: the capacity follows Record packing → Container size — 20 feet 29,
+   40 feet 66 (a 40 HC 76) — and LCL cargo, which shares a box, has none: the
+   CAPACITY and BALANCE rows are left off. */
+export const CONTAINER_CBM_BY = { 20: 29, 40: 66, "40HC": 76 };
+export const containerCbm = (ctx) => {
+  const k = containerSize(ctx?.inv?.ship);
+  return k === "LCL" ? null : CONTAINER_CBM_BY[k] ?? CONTAINER_CBM;
+};
 
 /* No grey ground on any paper (V-7.13.0): the bands are bold on white, and the
    "g" a 26 or 28 spec still carries marks where their sheets had one. */

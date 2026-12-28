@@ -55,6 +55,7 @@ BACKFILL = {
     "buyers": {
         "our_reference": "''", "tagline": "''", "ac_code": "''", "abn": "''", "acn": "''",
         "tel": "''", "fax": "''", "web": "''", "email": "''", "po_box": "''", "logo": "''",
+        "signature": "''", "stamp": "''",
     },
     "invoices": {"allocation": "'fifo'"},   # every invoice so far cleared oldest-first
     "transports": {"supplier_ids": None},   # JSON — leave NULL, read as []
@@ -205,7 +206,7 @@ def _backfill_line_serials(conn) -> int:
     return done
 
 
-from .calc import STANDARD_BPC, standard_boxes, default_processing_pct  # noqa: E402  (V-7.12.0, V-7.18.3)
+from .calc import STANDARD_BPC, standard_boxes, default_processing_pct, default_bundles  # noqa: E402  (V-7.12.0, V-7.18.3, V-7.18.4)
 
 
 def _done(conn, key: str) -> bool:
@@ -271,6 +272,50 @@ def _backfill_processing_pct(conn) -> int:
         if have is None and pct is not None:
             conn.execute(text("UPDATE suppliers SET processing_pct = :p WHERE id = :i"), {"p": pct, "i": sid})
             done += 1
+    _mark_done(conn, key)
+    return done
+
+
+def _backfill_bundles(conn) -> int:
+    """Setup → Suppliers → Bundles (V-7.18.4), filled once where unset: Yes
+    for Oswin and Pushpam, No for every other supplier."""
+    key = "migr_v7184_bundles"
+    if _done(conn, key):
+        return 0
+    sups = conn.execute(text("SELECT id, code, name, bundles FROM suppliers")).all()
+    if not sups:
+        return 0                     # nothing to fill yet — try again next boot
+    done = 0
+    for sid, code, name, have in sups:
+        if have is None:
+            conn.execute(text("UPDATE suppliers SET bundles = :b WHERE id = :i"),
+                         {"b": default_bundles(f"{code or ''} {name or ''}"), "i": sid})
+            done += 1
+    _mark_done(conn, key)
+    return done
+
+
+def _backfill_buyer_scans(conn) -> int:
+    """The buyer's signature and round stamp (V-7.18.4), filled once from the
+    seed for a buyer that has neither — Corecomp's, as they sign their order.
+    Anything already uploaded in Setup stands."""
+    key = "migr_v7184_buyer_scans"
+    if _done(conn, key):
+        return 0
+    buyers = conn.execute(text("SELECT id, name, signature, stamp FROM buyers")).all()
+    if not buyers:
+        return 0                     # nothing to fill yet — try again next boot
+    from .masters_import import load_seed
+    seed = {(b.get("name") or "").strip().lower(): b for b in load_seed().get("buyers", [])}
+    done = 0
+    for bid, name, sig, stamp in buyers:
+        row = seed.get((name or "").strip().lower())
+        if not row:
+            continue
+        for col, have in (("signature", sig), ("stamp", stamp)):
+            if not have and row.get(col):
+                conn.execute(text(f"UPDATE buyers SET {col} = :v WHERE id = :i"), {"v": row[col], "i": bid})
+                done += 1
     _mark_done(conn, key)
     return done
 
@@ -413,6 +458,13 @@ def run_migrations() -> list[str]:
             costed = _backfill_processing_pct(conn)
             if costed:
                 applied.append(f"suppliers.processing_pct×{costed}")
+            split = _backfill_bundles(conn)
+            if split:
+                applied.append(f"suppliers.bundles×{split}")
+            if "buyers" in live_tables:
+                scans = _backfill_buyer_scans(conn)
+                if scans:
+                    applied.append(f"buyers.signature/stamp×{scans}")
             if "items" in live_tables:
                 filled = _backfill_standard_boxes(conn)
                 if filled:

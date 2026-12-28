@@ -1,4 +1,4 @@
-import { BV, CONTAINER_CBM, L, commonOf, ddmm, esc, exRate, rateNote, fitSheet, hsnText, hsnValue, inr, orderRows, poHeaderList, supplierGst, usd, wbFixed } from "./common.js";
+import { BV, containerCbm, L, commonOf, ddmm, esc, exRate, rateNote, fitSheet, hsnText, hsnValue, inr, orderRows, poHeaderList, supplierGst, usd, wbFixed } from "./common.js";
 
 /* GST on a factory's line: its own rate when Setup → Suppliers gives it one,
    otherwise the sheet's 18 %. */
@@ -115,8 +115,9 @@ export function boxesVolumeSheet(ctx, blocks, ex, cols = 16, { room = true } = {
     out.push(row);
     return out.length;
   };
-  if (room) {
-    const cap = foot("CAPACITY", { v: CONTAINER_CBM, t: "n", s: BV.tVol });
+  const cbm = room ? containerCbm(ctx) : null;
+  if (cbm != null) {
+    const cap = foot("CAPACITY", { v: cbm, t: "n", s: BV.tVol });
     foot("BALANCE", { f: `D${cap}-D${grand}`, s: BV.tVol });
   }
 
@@ -148,6 +149,7 @@ export function boxesVolumeSheet(ctx, blocks, ex, cols = 16, { room = true } = {
    purchase order's copy, which ends at Taxable Sales (USD) and, with `room`
    false, has no CAPACITY or BALANCE under its total. */
 function boxVolHtml(ctx, blocks, ex, { cols = 16, title, sub, room = true }) {
+  const cbm = room ? containerCbm(ctx) : null;
   // A difference of less than half a paisa is none, not "-0.00".
   const acc = (n) => (Math.abs(Number(n) || 0) < 0.005 ? 0 : Number(n)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cell = (v, t, val) => `<td class="r" data-t="${t}" data-v="${val}">${v}</td>`;
@@ -197,7 +199,7 @@ function boxVolHtml(ctx, blocks, ex, { cols = 16, title, sub, room = true }) {
       <tr>${heads.slice(0, cols).map((h) => `<th class="g">${esc(h)}</th>`).join("")}</tr>
       ${blocks.map((b) => b.rows.map(lineRow).join("") + totalRow("TOTAL", b.rows) + spacer).join("")}
       ${totalRow("TOTAL", all)}
-      ${room ? footRow("CAPACITY", CONTAINER_CBM) + footRow("BALANCE", CONTAINER_CBM - volume) : ""}
+      ${cbm != null ? footRow("CAPACITY", cbm) + footRow("BALANCE", cbm - volume) : ""}
     </table>`;
 }
 

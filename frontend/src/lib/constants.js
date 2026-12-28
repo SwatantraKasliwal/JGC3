@@ -43,3 +43,10 @@ export const EMPTY_ITEM = {
 export const EMPTY_SUPPLIER = {
   code: "", name: "", place: "", gstin: "", addr: "", pin: "", state: "", weights: "auto", gst_pct: null, gst_office: "",
 };
+
+/* Whether a supplier's packing breaks its boxes into cartons and bundles
+   (V-7.18.4): Setup → Suppliers → Bundles, or — not set — Oswin and Pushpam
+   yes, every other supplier no. */
+export const BUNDLE_SUPPLIERS = /\b(oswin|pushpam)/i;
+export const supplierBundles = (sp) => (sp?.bundles === true || sp?.bundles === false
+  ? sp.bundles : BUNDLE_SUPPLIERS.test(`${sp?.code || ""} ${sp?.name || ""}`));

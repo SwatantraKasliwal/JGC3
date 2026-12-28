@@ -75,10 +75,13 @@ export const docBuyer = (b) => (b ? {
   tagline: b.tagline || "", acCode: b.ac_code || "", abn: b.abn || "", acn: b.acn || "",
   tel: b.tel || "", fax: b.fax || "", web: b.web || "", email: b.email || "", poBox: b.po_box || "",
   logo: b.logo || "",
+  /* Their signature and round stamp (V-7.18.4) — on the PDF of their order only. */
+  signature: b.signature || "", stamp: b.stamp || "",
 } : {
   name: "—", brand: "—", country: "—", curr: "USD", shipTo: "", addr: "",
   orderNo: "", ourReference: "",
   tagline: "", acCode: "", abn: "", acn: "", tel: "", fax: "", web: "", email: "", poBox: "", logo: "",
+  signature: "", stamp: "",
 });
 
 export const docSupplier = (s) => ({
@@ -92,6 +95,9 @@ export const docSupplier = (s) => ({
   /* The cost sheet's direct cost of processing, % of the raw materials'
      value (V-7.18.3); null = not set. */
   processingPct: s.processing_pct ?? null,
+  /* Cartons-and-bundles break-up on its packing (V-7.18.4); null = the
+     default for the supplier (Oswin and Pushpam yes, others no). */
+  bundles: s.bundles ?? null,
 });
 
 /* The supplier PO's "Your Ref" (V-7.10.1): the reference given with the
