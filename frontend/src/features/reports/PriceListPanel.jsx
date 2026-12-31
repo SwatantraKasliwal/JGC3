@@ -197,10 +197,11 @@ function useReach({ day, itemIds, supplierItemIds = [], buyerId, canEdit }) {
   const blocked = !body ? ""
     : q.isLoading || q.isFetching && !q.data ? "Checking which open orders the new prices reach…"
       : pos.length && !apply ? "Tick “Apply the new prices…” below to confirm the open orders take them, or save with the orders unchanged."
-        : "";
+        : !pos.length && olderPos.length && !older ? `The open orders dated before ${dmyNum(day)} keep their old price — and so will the invoices raised from them. Tick “Also apply them…” below, or save with the orders unchanged.`
+          : "";
   const olderOn = !!(older && olderPos.length && (apply || !pos.length));
   return { body, q, apply: !!(apply && pos.length) || olderOn, older: olderOn, setApply, setOlder,
-    ticked: !!(apply && pos.length), blocked, reached: pos.length > 0 };
+    ticked: !!(apply && pos.length), blocked, reached: pos.length > 0 || olderPos.length > 0 };
 }
 
 function ApplyToOrders({ day, itemIds, reach, canEdit }) {
@@ -213,7 +214,7 @@ function ApplyToOrders({ day, itemIds, reach, canEdit }) {
   /* Open orders dated before the day: they keep their price unless this is
      ticked too — then they take the prices in force on that day (V-7.18.1). */
   const olderTick = older.length > 0 && (
-    <label className="row" style={{ gap: 9, alignItems: "flex-start", cursor: r.pos.length && !apply ? "not-allowed" : "pointer", marginTop: r.pos.length ? 8 : 0, opacity: r.pos.length && !apply ? 0.55 : 1 }}>
+    <label className="row" style={{ gap: 9, flexWrap: "nowrap", alignItems: "flex-start", cursor: r.pos.length && !apply ? "not-allowed" : "pointer", marginTop: r.pos.length ? 8 : 0, opacity: r.pos.length && !apply ? 0.55 : 1 }}>
       <input type="checkbox" checked={olderOn} disabled={!!r.pos.length && !apply} onChange={(e) => setOlder(e.target.checked)}
         style={{ width: 15, height: 15, accentColor: "var(--teal)", cursor: "inherit", marginTop: 2, flexShrink: 0 }} />
       <span>
@@ -225,7 +226,8 @@ function ApplyToOrders({ day, itemIds, reach, canEdit }) {
           </span>
         </div>
         <div style={{ marginTop: 4, color: "var(--muted)" }}>
-          Ticked, they take the prices in force on {dmyNum(day)}. Left unticked, they keep the prices they were placed at.
+          Ticked, they take the prices in force on {dmyNum(day)}. Left unticked, they keep the prices they were placed at,
+          and Record packing asks which price to use when their boxes are invoiced.
         </div>
       </span>
     </label>
@@ -235,7 +237,7 @@ function ApplyToOrders({ day, itemIds, reach, canEdit }) {
   return (
     <Note tone="amber" icon={apply || !r.pos.length ? RefreshCw : AlertTriangle}>
       {r.pos.length ? (<div>
-        <label className="row" style={{ gap: 9, alignItems: "flex-start", cursor: "pointer" }}>
+        <label className="row" style={{ gap: 9, flexWrap: "nowrap", alignItems: "flex-start", cursor: "pointer" }}>
           <input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)}
             style={{ width: 15, height: 15, accentColor: "var(--teal)", cursor: "pointer", marginTop: 2, flexShrink: 0 }} />
           <span>
@@ -281,6 +283,7 @@ export function HistoryModal({ item, scope: scope0, buyerId, canEdit, onClose, s
     if (v.mode === "baseline") return "The item master's own price";
     if (v.mode === "margin") return `Margin ${num(v.margin_pct, 1)}% over the supplier`;
     if (v.mode === "manual") return "Typed for this buyer";
+    if (v.mode === "mirror") return "FOB from a buyer's price list";
     if (v.mode === "none") return "Back to the supplier's price";
     return "Set";
   };
@@ -516,6 +519,10 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
   const [hist, setHist] = useState(null);
   const [revs, setRevs] = useState(false);
   const [err, setErr] = useState("");
+  // The new FOBs are the items' own too, so Setup → Items shows them (V-7.18.5).
+  const [toItem, setToItem] = useState(true);
+  // …but for an item whose own price was changed on a later day: named after the save.
+  const [kept, setKept] = useState(null);
 
   const sups = useMemo(() => Object.fromEntries(suppliers.map((x) => [x.id, x])), [suppliers]);
   const supCode = (id) => sups[id]?.code || "—";
@@ -592,13 +599,15 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
       bid: buyerId,
       body: {
         effective: day, note, your_ref: yourRef, apply_to_orders: !!apply, apply_to_older: !!(apply && reach.older),
+        fob_to_item: toItem && fobIds.length > 0,
         rows: changes.map(([r, c]) => ({ item_id: r.item_id, ...c })),
       },
     });
     setDraft({});
     setYourRef("");
+    setKept(res.item_fobs_kept?.length ? { codes: res.item_fobs_kept, day } : null);
     const bits = [res.purchase && `${res.purchase} purchase price${res.purchase === 1 ? "" : "s"}`,
-      res.fob && `${res.fob} FOB${res.fob === 1 ? "" : "s"}`, res.margins && `${res.margins} margin${res.margins === 1 ? "" : "s"}`].filter(Boolean);
+      res.fob && `${res.fob} FOB${res.fob === 1 ? "" : "s"}${res.item_fobs ? " (Setup → Items too)" : ""}`, res.margins && `${res.margins} margin${res.margins === 1 ? "" : "s"}`].filter(Boolean);
     toast(res.changed
       ? `Saved — ${bits.join(", ")}, holding from ${dmyNum(day)}${repricedText(res)}`
       : "Nothing to save — those were already the figures on that day");
@@ -839,6 +848,28 @@ function UnifiedPrices({ canEdit, sup, q, buyerId }) {
       )}
       {changes.length > 0 && (supIds.length > 0 || fobIds.length > 0) && (
         <ApplyToOrders day={day} itemIds={[...new Set([...supIds, ...fobIds])]} reach={reach} canEdit={canEdit} />
+      )}
+      {kept && (
+        <Note tone="amber" icon={Tags}>
+          <b>Saved for {bname || "this buyer"}, but Setup → Items keeps its own FOB for {kept.codes.slice(0, 12).join(", ")}{kept.codes.length > 12 ? ` and ${kept.codes.length - 12} more` : ""}.</b>{" "}
+          The price there was changed on a day after {dmyNum(kept.day)}, and the later price stands. To change it, open Edit item and type the FOB there.{" "}
+          <Btn size="sm" variant="ghost" onClick={() => setKept(null)}>OK</Btn>
+        </Note>
+      )}
+      {canEdit && fobIds.length > 0 && (
+        <Note tone="teal" icon={Tags}>
+          <label className="row" style={{ gap: 9, flexWrap: "nowrap", alignItems: "flex-start", cursor: "pointer" }}>
+            <input type="checkbox" checked={toItem} onChange={(e) => setToItem(e.target.checked)}
+              style={{ width: 15, height: 15, accentColor: "var(--teal)", marginTop: 2, flexShrink: 0 }} />
+            <span>
+              <b>Also set {fobIds.length === 1 ? "this FOB as the item's own" : `these ${fobIds.length} FOBs as the items' own`} in Setup → Items.</b>
+              <div style={{ marginTop: 3, color: "var(--muted)" }}>
+                Ticked, Edit item shows the new FOB, and a buyer with no FOB of their own takes it. A buyer who has one keeps it.
+                Left unticked, the new FOB is {bname || "this buyer"}'s alone and Setup → Items keeps the old one.
+              </div>
+            </span>
+          </label>
+        </Note>
       )}
       {suspects.length > 0 && (
         <Note tone="amber" icon={AlertTriangle}>

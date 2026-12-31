@@ -6,7 +6,7 @@ import {
 } from "../../components/ui/index.jsx";
 import {
   useGroupedItems, useBuyers, useSuppliers, useTransports, useInvoiceMutations, useBalance,
-  useItems, useOptions, useAllocationPreview, useOpenOrders,
+  useItems, useOptions, useAllocationPreview, useOpenOrders, usePriceCheck,
 } from "../../api/hooks.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { todayISO, num } from "../../lib/format.js";
@@ -20,6 +20,7 @@ import {
 } from "../shipments/ShipTermsFields.jsx";
 import { shipMode } from "../../lib/modes.js";
 import { PoForAll, PoFrom, PoPicker } from "./PoPicker.jsx";
+import PriceChoice from "./PriceCheck.jsx";
 import { useTransportLoader } from "../../lib/loaderMode.js";
 import PackTag from "../../components/ui/PackTag.jsx";
 import { legsFromPlaced } from "../../lib/packaging.js";
@@ -177,8 +178,8 @@ export default function RecordPackingDrawer({ onClose }) {
     const owe = (g) => g.variants.reduce((s, v) => s + (owed[v.item_id]?.boxes || 0), 0);
     return [...fetched]
       .map((g) => ({ ...g, _owed: owe(g) }))
-      .sort((a, b) => (b._owed - a._owed) || String(a.gd).localeCompare(String(b.gd)));
-  }, [fetched, owed]);
+      .sort((a, b) => (b._owed - a._owed) || (dq.trim() ? 0 : String(a.gd).localeCompare(String(b.gd))));
+  }, [fetched, owed, dq]);
   const pendingCount = groups.filter((g) => g._owed > 0).length;
 
   /* The summary is built from the unfiltered master, not from the list above:
@@ -232,11 +233,31 @@ export default function RecordPackingDrawer({ onClose }) {
 
   const open = custom ? openQ.data : undefined;
   const place = useMemo(() => placement(rows, open, choice.picks, choice.manual), [rows, open, choice]);
-  const canSave = !!invoiceNo && rows.length > 0 && !create.isPending && (!custom || place.ok);
+  /* The price list in force on the invoice's date against the orders cleared
+     (V-7.18.5). Where they differ the office chooses; the choice is for the
+     prices it was made on, and is asked again when those change. */
+  const checkNow = JSON.stringify(rows.length && date && (!custom || place.ok) ? {
+    date, buyer_id: buyerId || null, allocation,
+    lines: rows.map((r) => ({
+      item_id: r.item_id, supplier_id: r.supplier_id, boxes: r.boxes,
+      ...(custom ? { po_alloc: toPins(place.byItem[r.item_id]) } : {}),
+    })),
+  } : null);
+  const checkBody = useDebounced(checkNow, 350);
+  const priceQ = usePriceCheck(useMemo(() => JSON.parse(checkBody), [checkBody]));
+  const moves = checkNow !== "null" ? priceQ.data?.rows || [] : [];
+  const movesKey = JSON.stringify([date, buyerId, moves.map((m) => [m.item_id, m.list, m.order])]);
+  const [basis, setBasis] = useState({ key: "", value: "" });
+  const priceBasis = basis.key === movesKey ? basis.value : "";
+  const priceReady = checkNow === checkBody && !!priceQ.data && !priceQ.isPlaceholderData && !priceQ.isFetching && !priceQ.isError;
+  const buyerNeeded = !buyerId && !!priceQ.data?.buyer_needed;   // the prices are the buyer's; several hold these items
+  const canSave = !!invoiceNo && rows.length > 0 && !create.isPending && (!custom || place.ok)
+    && priceReady && !buyerNeeded && (!moves.length || !!priceBasis);
   /* Why "Create invoice" is not ready, in the order it would be put right. */
   const missing = !rows.length ? "Enter the boxes packed first"
     : !invoiceNo ? "Give the invoice a number"
-      : !custom || place.ok ? ""
+      : !custom || place.ok ? (priceQ.isError ? "Could not check the prices against the price list — try again in step 3"
+        : !priceReady ? "Checking the prices against the price list" : buyerNeeded ? "Choose the buyer in step 1 — more than one buyer has orders for these items, each with their own prices" : moves.length && !priceBasis ? "Choose the price this invoice takes, in step 3" : "")
         : !place.known ? "Still finding the purchase orders that hold these items"
           : place.short ? `Choose the purchase order for ${num(place.short, 0)} more box${place.short === 1 ? "" : "es"}`
             : `${num(place.over, 0)} more box${place.over === 1 ? "" : "es"} placed on orders than were packed`;
@@ -273,7 +294,7 @@ export default function RecordPackingDrawer({ onClose }) {
         rbi: Number(rbi) || 0, serial_start: Number(serialStart) || 0,
         packing_transports: packingTransports,
         ship: Object.fromEntries(Object.entries(ship).filter(([, v]) => v !== "" && v != null)),
-        allocation,
+        allocation, price_basis: moves.length ? priceBasis : "order",
         lines: rows.map((r) => ({
           item_id: r.item_id, supplier_id: r.supplier_id, boxes: r.boxes,
           packaging: packs[r.item_id] || null,
@@ -300,6 +321,8 @@ export default function RecordPackingDrawer({ onClose }) {
           { label: "Boxes", value: num(totalBoxes, 0) },
           { label: "Volume m³", value: num(totalVol, 3) },
           { label: "Carton serials", value: `${Number(serialStart) || 0}–${(Number(serialStart) || 0) + totalBoxes - 1}` },
+          ...(buyerNeeded ? [{ label: "Buyer to choose", value: "step 1" }] : []),
+          ...(moves.length && !priceBasis ? [{ label: "Price to choose", value: "step 3" }] : []),
           ...(custom && place.short ? [{ label: "To place on a PO", value: num(place.short, 0) }] : []),
         ] : []} />
         <div className="row" style={{ gap: 8 }}>
@@ -537,6 +560,9 @@ export default function RecordPackingDrawer({ onClose }) {
                   footer={[{ v: "Total", span: 4 }, { v: totalBoxes, align: "r" }, { v: num(totalVol, 3), align: "r" }, ...(custom ? [{ v: "" }] : []), { v: "" }]}
                 />
               </Card>
+              {checkNow !== "null" && (
+                <PriceChoice query={priceQ} date={date} value={priceBasis} onChange={(value) => setBasis({ key: movesKey, value })} />
+              )}
               <Card>
                 <CardHead icon={Boxes} title="Supplier-wise totals" />
                 <DataTable serial

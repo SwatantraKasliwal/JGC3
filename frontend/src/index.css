@@ -1833,8 +1833,9 @@ input[type="number"] {
   transform-origin: top left;
 }
 /* On screen the paper ends with its goods: the blank ruled lines that carry a
-   printed form down to the foot of its A4 sheet are left to the PDF. */
-.docprev-paper tr.fl {
+   printed form down to the foot of its A4 sheet are left to the PDF — but not
+   on a page whose margin prints figures on them ("mg", V-7.18.5). */
+.docprev-paper tr.fl:not(.mg) {
   display: none;
 }
 

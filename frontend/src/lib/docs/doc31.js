@@ -1,4 +1,4 @@
-import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, supplyLine, fitsOnePage, gstinLine, marksLines, CI_BUYER_BANDS, CI_P1_BODY_BUYER, CI_P1_TOP, CI_P2_TOP, CI_PLAIN, CI_USD, CI_USDT, L, USD, addrLines, amountWords, buyerGoods, ciMarks, ciP2Body, ddmm, esc, fitSheet, formGrid, formLogo, invoiceBands, invoiceLayout, num, numOrText, packagesText, poHeaderList, sum, wrapTo } from "./common.js";
+import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, supplyLine, fitsOnePage, gstinLine, marksLines, CI_BUYER_BANDS, CI_P1_BODY_BUYER, CI_P1_TOP, CI_P2_TOP, CI_PLAIN, CI_USD, CI_USDT, L, USD, addrLines, amountWords, buyerGoods, ciMarks, ciP2Body, dropBlankLinks, keepLines, ddmm, esc, fitSheet, formGrid, formLogo, invoiceBands, invoiceLayout, num, numOrText, packagesText, poHeaderList, sum, wrapTo } from "./common.js";
 import { LOGO_SRC, imgTag } from "../logo.js";
 import { colLetter } from "../xlsx.js";
 
@@ -329,6 +329,8 @@ export function commercialInvoiceSheets(ctx) {
   for (let i = 0; i < p2Body; i++) bodyLine(g2, p2[i], CI_P2_TOP + i);
   Object.entries(margin).forEach(([i, [v, st]]) => setA(g2, CI_P2_TOP + Number(i), { v }, st));
 
+  dropBlankLinks(g2, g1);
+
   const p2First = CI_P2_TOP - 1;                 // the brought-forward line
   const p2Last = CI_P2_TOP + p2Body - 1;
   const totRow = p2Last + 1;
@@ -479,9 +481,12 @@ export function commercialInvoiceHtml(ctx) {
       33: "Gross Wt", 34: Number(grossWt || 0).toFixed(3), 35: "KGS",
       41: "Freight", 42: "Payable at", 43: "Destination",
     };
+  /* The FOB value closes the margin of the two-page form — its label, and the
+     figure under it, on the last two lines, as the worksheet has it. */
+  const fobRows = !one && (!air || air.fob);
   const framed = (lines, n) => Array.from({ length: n }, (_, i) => {
-    const cell = margin[i];
-    const out = line(lines[i]);
+    const cell = fobRows && i >= n - 2 ? (i === n - 2 ? "FOB VALUE" : ciUsd(fobAll)) : margin[i];
+    const out = keepLines(line(lines[i]));
     return cell == null ? out
       /* An empty line keeps its "fl": it stays ruled down and not across, as
          the customs copy's margin lines are. */
@@ -489,7 +494,7 @@ export function commercialInvoiceHtml(ctx) {
   }).join("");
   // The FOB box beside the total is the sea copy's; a CFR air copy states its FOB in the margin.
   const closing = () => `
-    <tr class="tt">${td(!air || air.fob ? ciUsd(fobAll) : "", "c k")}${td(esc(air ? `Total ${air.terms} Value :` : "Total FOB Mumbai Value :"), "k", 3)}${td("", "", 6)}
+    <tr class="tt">${td(!fobRows && (!air || air.fob) ? ciUsd(fobAll) : "", "c k")}${td(esc(air ? `Total ${air.terms} Value :` : "Total FOB Mumbai Value :"), "k", 3)}${td("", "", 6)}
       ${td(ciUsd(fobAll), "r dbl")}</tr>
     <tr>${td("")}${td(esc(amountWords(fobAll, "US DOLLARS", "CENTS")), "l", 10)}</tr>
     ${air ? `<tr>${td("", "lf")}${td("", "rt0", 10)}</tr>` : ""}

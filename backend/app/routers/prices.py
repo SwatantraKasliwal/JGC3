@@ -158,6 +158,26 @@ def history(iid: str, scope: str = Query("supplier", pattern="^(supplier|buyer)$
     return {"item_id": iid, "scope": scope, "buyer_id": buyer_id, "versions": out}
 
 
+@router.get("/item/{iid}/buyers", dependencies=[Depends(_read)])
+def item_buyers(iid: str, db: Session = Depends(get_db)):
+    """The buyers with a FOB of their own in force today for one item — what
+    Setup → Items → Edit item shows beside the item's own FOB (V-7.18.5)."""
+    it = db.get(models.Item, iid)
+    if not it:
+        raise HTTPException(404, "Item not found")
+    sup = P._load(db, "supplier", [iid]).get(iid, [])
+    out = []
+    for b in db.query(models.Buyer).order_by(models.Buyer.name).all():
+        vs = P._load(db, "buyer", [iid], b.id).get(iid, [])
+        cur = P.buyer_version(sup, vs, P.today_iso())
+        if cur is None:
+            continue
+        p = P.buyer_price(it, sup, vs, P.today_iso())
+        out.append({"buyer_id": b.id, "name": b.brand or b.name, "effective": cur.effective or None,
+                    "unit_fob100": p["unit_fob100"], "fob_mode": p["fob_mode"]})
+    return out
+
+
 @router.get("/revisions", dependencies=[Depends(_read)])
 def revisions(scope: str = Query("supplier", pattern="^(supplier|buyer)$"),
               buyer_id: str | None = None, db: Session = Depends(get_db)):
@@ -170,8 +190,10 @@ def revisions(scope: str = Query("supplier", pattern="^(supplier|buyer)$"),
     ids = [r.id for r in revs]
     total, live = Counter(), Counter()
     if ids:
+        # A FOB carried onto the item rides with its buyer price: counted once.
         for rid, active in (db.query(models.PriceVersion.revision_id, models.PriceVersion.active)
-                            .filter(models.PriceVersion.revision_id.in_(ids)).all()):
+                            .filter(models.PriceVersion.revision_id.in_(ids),
+                                    models.PriceVersion.mode != P.MIRROR).all()):
             total[rid] += 1
             live[rid] += 1 if active else 0
     return [{
@@ -317,6 +339,12 @@ def _settle(db: Session, scope: str, item_ids) -> None:
     db.commit()
 
 
+def _moves(rev, versions) -> str:
+    """"supplier" when a save's prices reach the item master — its own list, or
+    a buyer's FOB carried onto the item."""
+    return "supplier" if any(v.scope == "supplier" for v in versions) else rev.scope
+
+
 def _toggle(db: Session, versions, on: bool, user: models.User) -> None:
     now, who = datetime.utcnow(), _who(user)
     for v in versions:
@@ -334,11 +362,12 @@ def withdraw_revision(rid: str, db: Session = Depends(get_db), user: models.User
         raise HTTPException(404, "Price revision not found")
     vs = db.query(models.PriceVersion).filter(models.PriceVersion.revision_id == rid).all()
     ids = [v.item_id for v in vs]
-    if rev.scope == "supplier":
+    scope = _moves(rev, vs)
+    if scope == "supplier":
         P.freeze_snapshots(db, ids)
     _toggle(db, [v for v in vs if v.active], False, user)
-    _settle(db, rev.scope, ids)
-    return {"revision": rid, "items": len(ids)}
+    _settle(db, scope, ids)
+    return {"revision": rid, "items": len(set(ids))}
 
 
 @router.post("/revisions/{rid}/reinstate")
@@ -348,11 +377,12 @@ def reinstate_revision(rid: str, db: Session = Depends(get_db), user: models.Use
         raise HTTPException(404, "Price revision not found")
     vs = db.query(models.PriceVersion).filter(models.PriceVersion.revision_id == rid).all()
     ids = [v.item_id for v in vs]
-    if rev.scope == "supplier":
+    scope = _moves(rev, vs)
+    if scope == "supplier":
         P.freeze_snapshots(db, ids)
     _toggle(db, [v for v in vs if not v.active], True, user)
-    _settle(db, rev.scope, ids)
-    return {"revision": rid, "items": len(ids)}
+    _settle(db, scope, ids)
+    return {"revision": rid, "items": len(set(ids))}
 
 
 @router.post("/versions/{vid}/restore")
@@ -368,12 +398,19 @@ def restore_version(vid: str, db: Session = Depends(get_db), user: models.User =
         q = q.filter(models.PriceVersion.buyer_id == v.buyer_id)
     same = q.all()
     later = [x for x in same if x.active and P._key(x) > P._key(v)]
-    if v.scope == "supplier":
+    # The item's own FOB goes back with the buyer price it was carried from.
+    carried = [] if v.scope == "supplier" else (
+        db.query(models.PriceVersion).filter(models.PriceVersion.item_id == v.item_id,
+                                             models.PriceVersion.mode == P.MIRROR).all())
+    undone = {x.revision_id for x in later}
+    off = [x for x in carried if x.active and x.revision_id in undone]
+    on = [x for x in carried if not x.active and x.revision_id == v.revision_id]
+    scope = "supplier" if (off or on) else v.scope
+    if scope == "supplier":
         P.freeze_snapshots(db, [v.item_id])
-    _toggle(db, later, False, user)
-    if not v.active:
-        _toggle(db, [v], True, user)
-    _settle(db, v.scope, [v.item_id])
+    _toggle(db, later + off, False, user)
+    _toggle(db, on + ([] if v.active else [v]), True, user)
+    _settle(db, scope, [v.item_id])
     return {"version": vid, "withdrawn": len(later)}
 
 
@@ -496,6 +533,7 @@ def save_unified(bid: str, body: schemas.UnifiedPricesIn, db: Session = Depends(
                                        mode="set", active=True, created_at=now, created_by=who, **new))
         P.refresh_masters(db, sup_ids)
     fob_ids = [it.id for it, _ in fob_changes]
+    mirrored, kept = 0, []
     if fob_changes:
         rev = models.PriceRevision(scope="buyer", buyer_id=bid, effective=day, note=body.note.strip(),
                                    created_at=now, created_by=who)
@@ -505,6 +543,10 @@ def save_unified(bid: str, body: schemas.UnifiedPricesIn, db: Session = Depends(
             db.add(models.PriceVersion(revision_id=rev.id, scope="buyer", buyer_id=bid, item_id=it.id,
                                        effective=day, mode="manual", margin_pct=None, active=True,
                                        created_at=now, created_by=who, **new))
+        if body.fob_to_item:
+            moved, kept = P.mirror_fobs(db, rev, fob_changes, day, now, who)
+            mirrored = len(moved)
+            P.refresh_masters(db, moved)
     for iid, pct in margin_moves:
         have = margins.get(iid)
         if pct is None:
@@ -524,5 +566,6 @@ def save_unified(bid: str, body: schemas.UnifiedPricesIn, db: Session = Depends(
                 pos.update(res["pos"])
     db.commit()
     return {"changed": len(touched), "purchase": len(sup_changes), "fob": len(fob_changes),
-            "margins": len(margin_moves), "items": sorted(touched), "effective": day,
+            "margins": len(margin_moves), "item_fobs": mirrored,
+            "item_fobs_kept": sorted(items[i].gd or items[i].code for i in kept), "items": sorted(touched), "effective": day,
             "repriced": updated, "pos": sorted(pos)}

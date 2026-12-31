@@ -7,6 +7,21 @@
 
 export const RELEASES = [
   {
+    version: "7.18.5",
+    date: "2026-12-31",
+    notes: [
+      "Fixed: a new price list could be missed on invoices. An invoice takes the price of the purchase orders its boxes clear, so orders placed before the new list kept the old price without a word. Record packing → step 3 now lists every item whose order price differs from the price list in force on the invoice date, and asks which price the invoice takes before it can be created. With the buyer left blank, the prices of the buyer whose orders are being cleared are checked; if several buyers hold the items, the buyer must be chosen.",
+      "Edit invoice: an invoice raised at older prices shows the difference and can be restated at the price list in force on its date with one tick. A shipped invoice keeps its prices.",
+      "Other Reports → Price list: when only older pending orders carry the changed items, saving now waits for your decision — “Also apply them…” or “Save, orders unchanged”.",
+      "Fixed: a FOB set on the Price list did not show in Setup → Items. A tick on the Price list, on to start with, sets it as the item's own FOB too. A buyer with an agreed FOB of their own keeps it. An item whose own price was changed on a later day keeps that price, and the save names it. Edit item also lists each buyer's FOB in force.",
+      "Fixed: saving Edit item no longer writes back a price that was not changed in the form.",
+      "Fixed: an invoice clearing orders priced per piece and per 100 together averages them in one basis, and boxes beyond any order take the buyer's price list.",
+      "Setup → Items search: the item itself is matched first — code, description, bar code, HSN, group, supplier — with the nearest code on top. The size band is searched only when nothing else matches, and spaces in a code do not matter.",
+      "Commercial invoice: gross weight, freight payable at destination and the FOB value show on screen as in the PDF, Word and Excel, with the FOB VALUE label over its amount. The custom invoice's preview shows them too, and the stray 0 on page 2 of the Excel is gone.",
+      "Cost sheets: the letterhead stands in its ruled box, the title is centred over the form and the summary box closes at its own edge, as on the office's sheet — in the preview, PDF, Word and Excel.",
+    ],
+  },
+  {
     version: "7.18.4",
     date: "2026-12-27",
     notes: [

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -21,6 +21,24 @@ def _out(obj: models.Item) -> schemas.Item:
     return row
 
 
+def _like(q: str) -> str:
+    """A LIKE pattern for what was typed, its own % and _ taken literally."""
+    t = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{t}%"
+
+
+def _closeness(it: models.Item, q: str) -> int:
+    """0 the code typed in full, 1 a code starting with it, 2 a code holding
+    it, 3 anything else — so the item asked for is at the top of the list."""
+    want = "".join(q.split()).lower()
+    codes = ["".join(str(c or "").split()).lower() for c in (it.gd, it.code, it.oswin, it.gl)]
+    if want in codes:
+        return 0
+    if any(c.startswith(want) for c in codes):
+        return 1
+    return 2 if any(want in c for c in codes) else 3
+
+
 @router.get("", response_model=list[schemas.Item], dependencies=[Depends(_read)])
 def list_items(
     db: Session = Depends(get_db),
@@ -38,26 +56,31 @@ def list_items(
         query = query.filter(models.Item.supplier_id == supplier_id)
     if group:
         query = query.filter(models.Item.product_group == group)
-    if q:
-        like = f"%{q.strip()}%"
+    if q and q.strip():
+        like = _like(q)
+        squeezed = _like("".join(q.split()))
         # Searching "hansa" should find that supplier's range, not nothing —
         # so a supplier's code or name matches its items too.
         sup_ids = [s.id for s in db.query(models.Supplier).filter(or_(
-            models.Supplier.code.ilike(like), models.Supplier.name.ilike(like),
+            models.Supplier.code.ilike(like, escape="\\"), models.Supplier.name.ilike(like, escape="\\"),
         )).all()]
-        terms = [
-            models.Item.code.ilike(like), models.Item.gd.ilike(like),
-            models.Item.oswin.ilike(like), models.Item.gl.ilike(like),
-            models.Item.description.ilike(like), models.Item.barcode.ilike(like),
-            models.Item.group.ilike(like), models.Item.product_group.ilike(like), models.Item.hsn.ilike(like),
-        ]
+        # The item itself first: its codes ("PP 1515" finds PP1515), description,
+        # bar code, HSN, Group or supplier. Its size band only when nothing else
+        # matches — "Demo" used to bring every pipe whose
+        # size band is called "… (demo)" ahead of the Demo items (V-7.18.5).
+        has = lambda c, pat=like: c.ilike(pat, escape="\\")  # noqa: E731
+        codes = (models.Item.code, models.Item.gd, models.Item.oswin, models.Item.gl)
+        own = [has(c) for c in codes] + [has(func.replace(c, " ", ""), squeezed) for c in codes]
+        own += [has(c) for c in (models.Item.description, models.Item.barcode, models.Item.hsn, models.Item.product_group)]
         if sup_ids:
-            terms.append(models.Item.supplier_id.in_(sup_ids))
-        query = query.filter(or_(*terms))
+            own.append(models.Item.supplier_id.in_(sup_ids))
+        mine = query.filter(or_(*own))
+        query = mine if mine.first() is not None else query.filter(has(models.Item.group))
     rows = query.order_by(models.Item.group, models.Item.gd, models.Item.code).all()
     # The order every list is read in: Setup → Additional settings → Groups &
     # order (group, sub-group, supplier, then size or code).
-    rows.sort(key=options.item_rank(db))
+    rank = options.item_rank(db)
+    rows.sort(key=(lambda it: (_closeness(it, q), rank(it))) if q and q.strip() else rank)
     return [_out(r) for r in rows]
 
 
@@ -99,7 +122,13 @@ def grouped_items(
         # box the same code differently so nobody assumes they match.
         packs = {v["packing"] for v in g["variants"]}
         g["mixed_packing"] = len(packs) > 1
-    out.sort(key=lambda g: g["gd"])
+    # Searched for, the nearest code comes first, as in the item table.
+    near = {(it.gd or it.code).strip().upper(): 9 for it in rows}
+    if q and q.strip():
+        for it in rows:
+            k = (it.gd or it.code).strip().upper()
+            near[k] = min(near[k], _closeness(it, q))
+    out.sort(key=lambda g: (near[g["key"]], g["gd"]))
     return out
 
 

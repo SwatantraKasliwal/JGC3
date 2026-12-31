@@ -44,7 +44,7 @@ function crudHooks(key, resource, extraInvalidate = []) {
    that drift apart. */
 const LEDGER = ["dashboard", "badges", "po-list", "po-lines", "invoices", "item-detail", "balance",
   "supply-details", "balance-orders", "order-lines", "master-2a", "master-7a", "price-drift", "pending-for-item",
-  "alloc-preview", "open-orders", "supplier-refs", "prices-reach", "invoice-costing", "invoice-costing-preview"];
+  "alloc-preview", "open-orders", "supplier-refs", "prices-reach", "invoice-costing", "invoice-costing-preview", "price-check"];
 
 // Masters — mutations also refresh dependent computed views.
 const DERIVED = [...LEDGER, "item-groups", "items-grouped", "derive", "prices-costing"];
@@ -62,7 +62,7 @@ export const {
 } = crudHooks("buyers", api.buyers, [...DERIVED, "options"]); // an unsaved port list is read off the buyers
 
 // likewise packaging types — and a price changed in Setup is a price-list revision too
-const itemHooks = crudHooks("items", api.items, [...DERIVED, "options", "prices-supplier", "prices-buyer", "prices-history", "prices-revisions"]);
+const itemHooks = crudHooks("items", api.items, [...DERIVED, "options", "prices-supplier", "prices-buyer", "prices-history", "prices-revisions", "prices-item-buyers"]);
 export const { useCreate: useCreateItem, useUpdate: useUpdateItem, useRemove: useDeleteItem } = itemHooks;
 
 /* Items take optional server-side filters — { supplier_id, group, q }. The
@@ -180,6 +180,18 @@ export const useAllocationPreview = (body) =>
     enabled: !!body && Array.isArray(body.lines) && body.lines.length > 0,
     placeholderData: (prev) => prev,
     staleTime: 10_000,
+  });
+
+/* Where the price list in force on the invoice's date differs from the orders
+   its boxes clear (V-7.18.5). Always asked afresh: a price saved a minute ago
+   on another screen must count. */
+export const usePriceCheck = (body) =>
+  useQuery({
+    queryKey: ["price-check", body],
+    queryFn: () => api.invoices.priceCheck(body),
+    enabled: !!body?.date && !!body?.lines?.length,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
   });
 
 /* Custom PO: the orders still holding these items, oldest first. Given an
@@ -429,7 +441,7 @@ export function useSaveInvoiceCosting() {
    A supplier save moves the item master, so everything drawn from it is read
    again — the same as an item edit in Setup. A buyer save only changes what
    new orders for that buyer are placed at. */
-const PRICE_KEYS = ["prices-supplier", "prices-buyer", "prices-history", "prices-revisions", "supplier-refs", "prices-reach", "prices-costing"];
+const PRICE_KEYS = ["prices-supplier", "prices-buyer", "prices-history", "prices-revisions", "supplier-refs", "prices-reach", "prices-costing", "prices-item-buyers"];
 export const useSupplierPrices = (enabled = true) =>
   useQuery({ queryKey: ["prices-supplier"], queryFn: api.prices.supplier, enabled, ...LIVE });
 export const useBuyerPrices = (bid, on) =>
@@ -439,6 +451,9 @@ export const useBuyerPrices = (bid, on) =>
    sheets a box, the supplier's commission and the margin last used. */
 export const usePriceCosting = (bid) =>
   useQuery({ queryKey: ["prices-costing", bid], queryFn: () => api.prices.costing(bid), enabled: !!bid, placeholderData: keepPreviousData, ...LIVE });
+/* The buyers with a FOB of their own for one item (V-7.18.5). */
+export const useItemBuyerPrices = (iid, enabled = true) =>
+  useQuery({ queryKey: ["prices-item-buyers", iid], queryFn: () => api.prices.itemBuyers(iid), enabled: !!iid && enabled });
 export const usePriceHistory = (iid, params) =>
   useQuery({ queryKey: ["prices-history", iid, params || {}], queryFn: () => api.prices.history(iid, params), enabled: !!iid });
 export const usePriceRevisions = (params, enabled = true) =>

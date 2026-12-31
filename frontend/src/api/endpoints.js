@@ -143,6 +143,8 @@ export const invoices = {
   serials: (id) => apiGet(`/api/invoices/${id}/serials`),
   // Which orders typed boxes would clear — the real ledger, dated as given.
   allocationPreview: (b) => apiPost("/api/invoices/allocation-preview", b),
+  // The lines whose order price is not the price list's on the invoice date.
+  priceCheck: (b) => apiPost("/api/invoices/price-check", b),
   // Custom PO: the orders still holding these items, oldest first.
   openOrders: (b) => apiPost("/api/invoices/open-orders", b),
   create: (b) => apiPost("/api/invoices", b),
@@ -208,6 +210,7 @@ export const prices = {
   // The unified price list (V-7.11.0): what each item is costed from, for one
   // buyer, and one save for purchase price, final FOB and margin.
   costing: (bid) => apiGet(`/api/prices/costing/${encodeURIComponent(bid)}`),
+  itemBuyers: (iid) => apiGet(`/api/prices/item/${encodeURIComponent(iid)}/buyers`),
   saveUnified: (bid, b) => apiPost(`/api/prices/unified/${encodeURIComponent(bid)}`, b),
   // The open orders a change dated `effective` would restate (V-7.10.2).
   reach: (b) => apiPost("/api/prices/reach", b),

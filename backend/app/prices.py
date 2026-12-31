@@ -29,6 +29,11 @@ from sqlalchemy import bindparam, text
 from . import calc, models
 from .timeutil import local_date
 
+# A FOB saved on a buyer's price list and shown on the item too (V-7.18.5). It
+# moves the item's own FOB, never the FOB another buyer has agreed, and is no
+# new purchase price list.
+MIRROR = "mirror"
+
 FIELDS = ("unit_value", "value_mode", "unit_fob100", "fob_mode")
 BASES = ("piece", "100", "custom")
 
@@ -109,6 +114,8 @@ def price_list_date(versions, on: str, value=None, field: str = "unit_value") ->
     def same(x):
         f = getattr(x, field, None)
         return f is not None and abs(float(f) - float(value)) <= 1e-9
+    if field == "unit_value":
+        versions = [x for x in versions if x.mode != MIRROR]
     v = pick(versions, on)
     if value is not None and (v is None or not same(v)):
         hits = [x for x in versions if x.active and same(x)]
@@ -147,7 +154,7 @@ def fob_change(sup_versions, on: str | None = None):
     for v in live:
         if prev is None:
             last = v if v.mode != "baseline" else None
-        elif not _same_fob(v, prev):
+        elif v.mode != MIRROR and not _same_fob(v, prev):
             last = v
         prev = v
     return last
@@ -272,6 +279,36 @@ def ensure_baselines(db, items: list, versions_by_item: dict, who: str = "") -> 
         )
         db.add(v)
         versions_by_item[it.id] = [v]
+
+
+def mirror_fobs(db, revision, changes, day: str, now, who: str) -> tuple:
+    """Carry FOBs just saved for one buyer onto the items themselves, so Setup →
+    Items shows the figure the price list does (V-7.18.5). `changes` is
+    [(item, prices)]. Filed under the buyer's own save, so withdrawing that
+    takes both back. An item with a later price of its own keeps it. Returns the
+    items moved and the items that kept a later price; the caller refreshes the
+    masters and says which were kept."""
+    ids = [it.id for it, _ in changes]
+    versions = _load(db, "supplier", ids)
+    todo, kept = [], []
+    for it, new in changes:
+        vs = versions.get(it.id, [])
+        if any(v.active and (v.effective or "") > day for v in vs):
+            if abs((it.unit_fob100 or 0) - new["unit_fob100"]) > 1e-9:
+                kept.append(it.id)
+            continue
+        was = supplier_price(it, vs, day)
+        if abs(was["unit_fob100"] - new["unit_fob100"]) < 1e-9 and was["fob_mode"] == new["fob_mode"]:
+            continue
+        todo.append((it, {**was, "unit_fob100": new["unit_fob100"], "fob_mode": new["fob_mode"]}))
+    if not todo:
+        return [], kept
+    freeze_snapshots(db, [it.id for it, _ in todo])
+    ensure_baselines(db, [it for it, _ in todo], versions)
+    for it, p in todo:
+        db.add(models.PriceVersion(revision_id=revision.id, scope="supplier", item_id=it.id, effective=day,
+                                   mode=MIRROR, active=True, created_at=now, created_by=who, **p))
+    return [it.id for it, _ in todo], kept
 
 
 def refresh_masters(db, item_ids) -> None:

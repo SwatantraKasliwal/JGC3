@@ -462,7 +462,7 @@ class PriceVersion(Base):
     buyer_id = Column(String, ForeignKey("buyers.id"), nullable=True, index=True)
     item_id = Column(String, ForeignKey("items.id"), nullable=False, index=True)
     effective = Column(String, nullable=False, default="")       # "" = baseline
-    mode = Column(String, nullable=False, default="set")         # set | baseline | margin | manual | none
+    mode = Column(String, nullable=False, default="set")         # set | baseline | mirror | margin | manual | none
     unit_value = Column(Float, nullable=True)
     value_mode = Column(String, nullable=True)
     unit_fob100 = Column(Float, nullable=True)
