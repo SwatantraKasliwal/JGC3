@@ -24,7 +24,7 @@ function csSheet(ctx, name, rows) {
       addr && { ...addr, ...at(CS_PLACE.addr) },
       mark && { ...mark, name: "Mark", ...at(CS_PLACE.mark) },
     ].filter(Boolean),
-    frames: [{ name: "Mark frame", ...at(CS_PLACE.box) }],
+    frames: [{ name: "Address frame", ...at(CS_PLACE.frame) }, { name: "Mark frame", ...at(CS_PLACE.box) }],
     /* Their own paper: A4 portrait, fitted to the width and left to run on down
        if a factory's list is long. */
     page: {
@@ -43,11 +43,11 @@ function csHtml(rows) {
   const place = (p) => `left:${pc(p.x, wide)};top:${pc(p.y, deep)};width:${pc(p.cx, wide)}`
     + (p.cy ? `;height:${pc(p.cy, deep)}` : "");
   const letterhead = `<tr><td colspan="12" class="lh"><div class="lhbox"
-    >${imgTag(ADDRESS_SRC, "lhaddr", place(CS_PLACE.addr))}<span class="lhbx" style="${place(CS_PLACE.box)}"></span
+    ><span class="lhbx" style="${place(CS_PLACE.frame)}"></span>${imgTag(ADDRESS_SRC, "lhaddr", place(CS_PLACE.addr))}<span class="lhbx" style="${place(CS_PLACE.box)}"></span
     >${imgTag(LOGO_SRC, "lhlogo", place(CS_PLACE.mark))}</div></td></tr>`;
   const body = rows.filter((r) => !r.lh).map((r) => `<tr>${r.cells.map(([span, v, spec]) => {
     const cls = csClass(spec);
-    return `<td${cls ? ` class="${cls}"` : ""}${span > 1 ? ` colspan="${span}"` : ""}>${esc(v) || "&nbsp;"}</td>`;
+    return `<td${cls ? ` class="${cls}"` : ""}${span > 1 ? ` colspan="${span}"` : ""}>${esc(v).replace(/^ +/, (m) => "&nbsp;".repeat(m.length)) || "&nbsp;"}</td>`;
   }).join("")}</tr>`).join("");
   return `<div class="cs"><table><colgroup>${colg}</colgroup>${letterhead}${body}</table></div>`;
 }

@@ -1,4 +1,4 @@
-import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, lutOn, lutRef, supplyLine, fitsOnePage, gstinLine, marksLines, CI_HSN_ROWS, CI_P1_BODY, CI_P1_TOP, CI_P2_TOP, CI_PCT, CI_PLAIN, CI_USD, CI_USDT, L, P7, RUPEE, USD, addrLines, amountWords, ciMarks, ciP2Body, ddmm, esc, exRate, fitSheet, formGrid, formLogo, goodsWrapped, gstFor, hsnRuns, hsnText, inr, invoiceBands, invoiceLayout, num, numOrText, orderBox, packagesText, proformaRefOf, rangeRefs, sum, usd, wbFixed, wbRupee } from "./common.js";
+import { AIR_MARGIN_ONE, CI_ONE_BODY, airMargin, airOf, lutOn, lutRef, supplyLine, fitsOnePage, gstinLine, marksLines, CI_HSN_ROWS, CI_P1_BODY, CI_P1_TOP, CI_P2_TOP, CI_PCT, CI_PLAIN, CI_USD, CI_USDT, L, P7, RUPEE, USD, addrLines, amountWords, ciMarks, ciP2Body, dropBlankLinks, keepLines, ddmm, esc, exRate, fitSheet, formGrid, formLogo, goodsWrapped, gstFor, hsnRuns, hsnText, inr, invoiceBands, invoiceLayout, num, numOrText, orderBox, packagesText, proformaRefOf, rangeRefs, sum, usd, wbFixed, wbRupee } from "./common.js";
 import { LOGO_SRC, imgTag } from "../logo.js";
 import { colLetter } from "../xlsx.js";
 
@@ -430,6 +430,7 @@ export function customsInvoiceSheets(ctx) {
       [1, { f: "Page1!I82", s: { ...C.txt, border: "lr", fmt: RUPEE } }],
       [1, { v: "", s: { ...C.txt, border: "lr" } }],
       [1, { f: "Page1!K82", s: { ...C.txt, border: "lr", fmt: RUPEE } }]], 12.75);
+    dropBlankLinks(g2, g1);
     const p2Body = ciP2Body(p2);
     for (let i = 0; i < p2Body; i++) bodyLine(g2, p2[i], CI_P2_TOP + i);
     Object.entries(margin).forEach(([i, [v, st]]) => setA(g2, CI_P2_TOP + Number(i), { v }, st));
@@ -716,11 +717,11 @@ export function customsInvoiceHtml(ctx) {
     [bodyN - 2]: ["FOB VALUE", "k c"], [bodyN - 1]: [ciUsd(fobUsd), "k c"],
   };
   const framed = (lines) => Array.from({ length: bodyN }, (_, i) => {
-    const html = line(lines[i]);
+    const html = keepLines(line(lines[i]));
     const m = margin[i];
     /* The margin's entry takes the line's first cell — the marks column, ruled
        down and never across, whatever the line beside it is. */
-    return m ? html.replace('<tr class="ln fl">', '<tr class="gd fl">')
+    return m ? html.replace('<tr class="ln fl mg">', '<tr class="gd fl mg">')
       .replace(/<td(?: class="v")?>&nbsp;<\/td>/, td(esc(String(m[0])), `${m[1]} v`)) : html;
   }).join("");
 

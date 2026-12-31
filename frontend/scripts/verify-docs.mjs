@@ -1239,6 +1239,40 @@ async function wordChecks() {
   }
 }
 
+/* V-7.18.5 · the invoices' margin figures reach every format, Page 2 prints no
+   stray 0, and the cost sheet keeps its frames and its summary box. */
+group("Invoice margin & cost sheet (V-7.18.5)", () => {
+  const A = "Invoice margin & cost sheet (V-7.18.5)";
+  ["18", "31"].forEach((no) => {
+    const h = html(no);
+    const page = h.slice(h.lastIndexOf("Page 2"));
+    const gross = /Gross Wt[\s\S]*?>(\d+\.\d{3})</.exec(page);
+    check(A, `${no}: gross weight in the margin`, !!gross && Number(gross[1]) > 0, gross?.[1]);
+    check(A, `${no}: freight payable at destination`, /Freight[\s\S]*Payable at[\s\S]*Destination/.test(page));
+    const fob = /FOB VALUE[\s\S]*?>\$([\d,.]+)</.exec(page);
+    check(A, `${no}: FOB VALUE with its dollars under it`, !!fob && Number(fob[1].replace(/,/g, "")) > 0, fob?.[1]);
+    const rows = [...page.matchAll(/<tr class="([^"]*)">((?:(?!<\/tr>)[\s\S])*)<\/tr>/g)]
+      .filter((m) => /Gross Wt|Payable at|FOB VALUE/.test(m[2]));
+    check(A, `${no}: the preview does not hide those lines`, rows.length >= 3 && rows.every((m) => !/\bfl\b/.test(m[1]) || /\bmg\b/.test(m[1])),
+      rows.map((m) => m[1]).join(" | "));
+    const [g1, g2] = parts(no)[0].sheets;
+    const flat = g2.rows.flat().filter(Boolean);
+    check(A, `${no}: the workbook's Page 2 carries them too`, ["Gross Wt", "Freight", "FOB VALUE"].every((t) => flat.some((c) => c.v === t)));
+    const dead = flat.filter((c) => {
+      const m = /^Page1!([A-Z])(\d+)$/.exec(c.f || "");
+      const src = m && g1.rows[m[2] - 1]?.[m[1].charCodeAt(0) - 65];
+      return src && !src.f && (src.v === "" || src.v == null);
+    });
+    check(A, `${no}: no link to an empty cell (it would print 0)`, dead.length === 0, dead.map((c) => c.f).join(", "));
+  });
+  const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+  check(A, "the preview's rule spares the margin's lines", css.includes(".docprev-paper tr.fl:not(.mg)"));
+  const h28 = html("28");
+  check(A, "28: the address and the mark each in a frame", (h28.match(/class="lhbx"/g) || []).length % 2 === 0 && /class="lhbx"/.test(h28));
+  check(A, "28: the heading is centred over the box, A to J", /colspan="10"[^>]*>COST SHEET</.test(h28));
+  check(A, "28: the workbook draws both frames", parts("28").every((p) => (p.sheets || [p.sheet]).every((sh) => sh.frames?.length === 2)));
+});
+
 /* V-7.18.4 · the proforma (17): the buyer's signature and stamp on every page of
    the PDF and nowhere in Excel or Word, and a sheet in its workbook for every
    page the PDF prints. Our own scans (13, 19, 21, 27, 30) likewise. */

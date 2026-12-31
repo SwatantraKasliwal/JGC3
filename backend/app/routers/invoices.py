@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db, lock_ledger
 from ..deps import require, require_admin
 from ..permissions import READ_INVOICES
-from .. import models, schemas, calc, options
+from .. import models, schemas, calc, options, prices as P
 
 router = APIRouter(prefix="/api/invoices", tags=["invoices"])
 
@@ -58,7 +58,7 @@ def get_serials(iid: str, db: Session = Depends(get_db)):
     return calc.invoice_serials(inv, items)
 
 
-def _freeze_prices(db: Session, lines, keep=None, exclude_invoice_id=None) -> list[models.InvoiceLine]:
+def _freeze_prices(db: Session, lines, keep=None, exclude_invoice_id=None, buyer_id=None, date=None, basis="order") -> list[models.InvoiceLine]:
     """Build the invoice's lines with their prices already frozen.
 
     The price is taken from the purchase orders the boxes clear — the figures
@@ -71,6 +71,10 @@ def _freeze_prices(db: Session, lines, keep=None, exclude_invoice_id=None) -> li
     new to the invoice are priced now. `exclude_invoice_id` drops this invoice
     from the ledger, so its own boxes are not counted as already delivered
     when working out which orders the new lines clear.
+
+    `basis` "list" prices every line at the price list in force on `date` for
+    `buyer_id` instead (V-7.18.5). Either way boxes beyond any order take that
+    list, not today's item master.
     """
     items = {i.id: i for i in db.query(models.Item).all()}
     invoices = [i for i in db.query(models.Invoice).all() if i.id != exclude_invoice_id]
@@ -78,6 +82,7 @@ def _freeze_prices(db: Session, lines, keep=None, exclude_invoice_id=None) -> li
         db.query(models.PurchaseOrderLine).all(), invoices, items,
     )
     keep = keep or {}
+    listed = _list_prices(db, items, lines, buyer_id, date)
     out = []
     for pos, l in enumerate(lines):
         it = items.get(l.item_id)
@@ -86,7 +91,8 @@ def _freeze_prices(db: Session, lines, keep=None, exclude_invoice_id=None) -> li
         pins = getattr(l, "po_alloc", None)
         demands = open_demands.get(l.item_id, [])
         # Named boxes are priced at what the orders they were named on agreed.
-        p = keep.get(l.item_id) or calc.invoiced_prices(it, l.boxes, calc.pinned_demands(demands, pins) if pins else demands)
+        p = listed[l.item_id] if basis == "list" else keep.get(l.item_id) or calc.invoiced_prices(
+            it, l.boxes, calc.pinned_demands(demands, pins) if pins else demands, listed[l.item_id])
         out.append(models.InvoiceLine(
             item_id=l.item_id, supplier_id=l.supplier_id, boxes=l.boxes, po_alloc=pins or None,
             packaging=getattr(l, "packaging", None),
@@ -96,6 +102,29 @@ def _freeze_prices(db: Session, lines, keep=None, exclude_invoice_id=None) -> li
             position=pos,
         ))
     return out
+
+
+def _list_prices(db: Session, items: dict, lines, buyer_id, date) -> dict:
+    """item id → its prices on the price list in force on `date` for the buyer
+    — left blank, the one whose orders hold these items."""
+    want = {l.item_id: items[l.item_id] for l in lines if l.item_id in items}
+    return P.order_prices(db, want, buyer_id or _only_buyer(db, want)[0], date or P.today_iso())
+
+
+def _only_buyer(db: Session, item_ids) -> tuple:
+    """(buyer id, clash): the buyer every order for these items was placed by.
+    With orders from several buyers there is no telling — (None, True)."""
+    if not item_ids:
+        return None, False
+    ids = {b for (b,) in db.query(models.PurchaseOrderLine.buyer_id).filter(
+        models.PurchaseOrderLine.item_id.in_(list(item_ids))).distinct() if b}
+    return (ids.pop(), False) if len(ids) == 1 else (None, bool(ids))
+
+
+def _open_to_reprice(inv) -> None:
+    """A shipped invoice is on papers already filed: its prices are history."""
+    if calc.invoice_status(inv) == "Shipped":
+        raise HTTPException(409, f"Invoice {inv.invoice_no} is shipped — its prices are on papers already sent and stay as they are.")
 
 
 def _in_sequence(db: Session, lines) -> list:
@@ -220,6 +249,34 @@ def allocation_preview(body: schemas.AllocationPreviewIn, db: Session = Depends(
     return out
 
 
+@router.post("/price-check", dependencies=[Depends(_write)])
+def price_check(body: schemas.PriceCheckIn, db: Session = Depends(get_db)):
+    """The lines whose price would differ between the orders they clear and the
+    price list in force on the invoice's date. Record packing and Edit invoice
+    show them, so a new price list is never passed over unseen (V-7.18.5).
+    Nothing is saved."""
+    items = {i.id: i for i in db.query(models.Item).all()}
+    lines = [l for l in body.lines if l.boxes and l.item_id in items]
+    inv = db.get(models.Invoice, body.invoice_id) if body.invoice_id else None
+    keep = {l.item_id: {f: getattr(l, f) for f in P.FIELDS}
+            for l in (inv.lines if inv else []) if l.unit_value is not None}
+    for l in lines:
+        l.po_alloc = (_merged(l.po_alloc) or None) if body.allocation == "custom" else None
+    listed = _list_prices(db, items, lines, body.buyer_id, body.date)
+    priced = _freeze_prices(db, lines, keep=keep, exclude_invoice_id=body.invoice_id,
+                            buyer_id=body.buyer_id, date=body.date)
+    rows = []
+    for l in priced:
+        new = listed[l.item_id]
+        if not P.differs(new, l):
+            continue
+        it = items[l.item_id]
+        rows.append({"item_id": l.item_id, "gd": it.gd or it.code, "boxes": l.boxes,
+                     "order": {f: getattr(l, f) for f in P.FIELDS}, "list": new})
+    unsure = not body.buyer_id and _only_buyer(db, {l.item_id for l in lines})[1]
+    return {"date": body.date, "rows": rows, "buyer_needed": unsure, "shipped": bool(inv and calc.invoice_status(inv) == "Shipped")}
+
+
 @router.post("/open-orders", dependencies=[Depends(_write)])
 def open_orders(body: schemas.OpenOrdersIn, db: Session = Depends(get_db)):
     """The purchase orders still holding these items, oldest first — what
@@ -256,7 +313,8 @@ def create_invoice(body: schemas.InvoiceCreate, db: Session = Depends(get_db)):
         vehicles={}, ship=ship, step_skip={},
         allocation=body.allocation,
     )
-    inv.lines = _freeze_prices(db, _resolve_allocation(db, body.allocation, _in_sequence(db, body.lines)))
+    inv.lines = _freeze_prices(db, _resolve_allocation(db, body.allocation, _in_sequence(db, body.lines)),
+                               buyer_id=body.buyer_id, date=body.date, basis=body.price_basis)
     # Carton numbers are allotted now, down the lines in sequence, and kept.
     inv.serial_next = calc.allot_serials(inv.lines, calc.serial_base(inv))
     db.add(inv)
@@ -274,6 +332,9 @@ def update_invoice(iid: str, body: schemas.InvoiceUpdate, db: Session = Depends(
     data = body.model_dump(exclude_unset=True)
     lines = data.pop("lines", None)
     renumber = bool(data.pop("renumber", None))
+    basis = data.pop("price_basis", None) or "order"
+    if basis == "list":
+        _open_to_reprice(inv)
     if data.get("invoice_no") is not None:
         data["invoice_no"] = schemas.restated("invoice no", data["invoice_no"], inv.invoice_no, schemas._named)
     if data.get("date") is not None:
@@ -357,7 +418,8 @@ def update_invoice(iid: str, body: schemas.InvoiceUpdate, db: Session = Depends(
             }
             for l in inv.lines if l.unit_value is not None and same_orders(had.get(l.item_id), now.get(l.item_id))
         }
-        new_lines = _freeze_prices(db, incoming, keep=keep, exclude_invoice_id=inv.id)
+        new_lines = _freeze_prices(db, incoming, keep=keep, exclude_invoice_id=inv.id,
+                                   buyer_id=inv.buyer_id, date=inv.date, basis=basis)
         # Carton numbers already allotted stay with their line; a removed
         # line's numbers are left unused, and a line new to the invoice takes
         # the numbers after the highest ever allotted — unless asked to renumber.
@@ -378,6 +440,13 @@ def update_invoice(iid: str, body: schemas.InvoiceUpdate, db: Session = Depends(
                     f"Carton serials would overlap: {_line_label(db, a)} runs into {_line_label(db, b)}. "
                     "Allotted serials stay fixed — lower the boxes, or choose “Renumber all cartons”."))
         inv.lines = new_lines
+    elif basis == "list":
+        items = {i.id: i for i in db.query(models.Item).filter(
+            models.Item.id.in_([l.item_id for l in inv.lines])).all()}
+        listed = _list_prices(db, items, inv.lines, inv.buyer_id, inv.date)
+        for l in inv.lines:
+            for k, v in listed.get(l.item_id, {}).items():
+                setattr(l, k, v)
     db.commit()
     db.refresh(inv)
     return _out(inv, _po_legs(db))

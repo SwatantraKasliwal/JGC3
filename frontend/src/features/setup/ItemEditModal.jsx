@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { RefreshCw, CalendarDays, History } from "lucide-react";
+import { RefreshCw, CalendarDays, History, Tags } from "lucide-react";
 import { Note, Pill, Input, Btn } from "../../components/ui/index.jsx";
 import { useAuth } from "../../auth/AuthProvider.jsx";
 import { localToday } from "../../lib/prices.js";
 import { HistoryModal } from "../reports/PriceListPanel.jsx";
-import { useSuppliers, useUpdateItem, usePendingForItem, useApplyPrices } from "../../api/hooks.js";
+import { useSuppliers, useUpdateItem, usePendingForItem, useApplyPrices, useItemBuyerPrices } from "../../api/hooks.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { usdp, dmyNum } from "../../lib/format.js";
 import RecordModal from "./RecordModal.jsx";
@@ -35,11 +35,9 @@ const SINCE = "price_since";
 
 /* Compared numerically, not as text: retyping "2" as "2.00" is not a price
    change and must not raise the question. */
-const PRICE_NUM = ["unit_value", "unit_fob100"];
-const PRICE_MODE = ["value_mode", "fob_mode"];
-const changed = (a, b) =>
-  PRICE_NUM.some((k) => Math.abs((Number(a?.[k]) || 0) - (Number(b?.[k]) || 0)) > 1e-9)
-  || PRICE_MODE.some((k) => String(a?.[k] ?? "") !== String(b?.[k] ?? ""));
+const moved = (a, b, k, m) => Math.abs((Number(a?.[k]) || 0) - (Number(b?.[k]) || 0)) > 1e-9
+  || String(a?.[m] ?? "") !== String(b?.[m] ?? "");
+const changed = (a, b) => moved(a, b, "unit_value", "value_mode") || moved(a, b, "unit_fob100", "fob_mode");
 
 export default function ItemEditModal({ item, onClose }) {
   const suppliers = useSuppliers().data || [];
@@ -52,6 +50,7 @@ export default function ItemEditModal({ item, onClose }) {
   // The supplier's reference for the new price — the supplier PO's "Your Ref" (V-7.10.1).
   const [priceRef, setPriceRef] = useState("");
   const [hist, setHist] = useState(false);
+  const buyerFobs = useItemBuyerPrices(item.id, has("reports.prices")).data || [];
   const supCode = (id) => suppliers.find((s) => s.id === id)?.code || "—";
   const when = (s) => (s ? new Date(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`).toLocaleDateString("en-GB") : "");
 
@@ -71,6 +70,11 @@ export default function ItemEditModal({ item, onClose }) {
   const save = (draft) => {
     const priceMoved = changed(item, draft);
     const { price_set_at: _a, price_from: _b, [SINCE]: since, ...body } = draft;
+    // A price left alone is not sent: this form may have been open while the
+    // price list moved it, and must not write the old figure back (V-7.18.5).
+    [["unit_value", "value_mode"], ["unit_fob100", "fob_mode"]].forEach(([k, m]) => {
+      if (!moved(item, draft, k, m)) { delete body[k]; delete body[m]; }
+    });
     if (priceMoved) body.price_from = since || localToday();
     if (priceMoved && priceRef.trim()) body.price_ref = priceRef.trim();
     update.mutate({ id: item.id, body }, {
@@ -115,6 +119,23 @@ export default function ItemEditModal({ item, onClose }) {
 
   /* When the prices now in force were set — shown on every edit, price
      touched or not. */
+  const ownFob = (b) => moved(item, b, "unit_fob100", "fob_mode");
+  const fobBlock = buyerFobs.length > 0 && (
+    <Note tone={buyerFobs.some(ownFob) ? "amber" : "teal"} icon={Tags}>
+      <b>FOB by buyer, from the price list:</b>{" "}
+      <span className="row wrap" style={{ gap: 4, display: "inline-flex", verticalAlign: "middle" }}>
+        {buyerFobs.map((b) => (
+          <Pill key={b.buyer_id} tone={ownFob(b) ? "amber" : "teal"}>
+            {b.name} · {usdp(b.unit_fob100)} {basisWord(b.fob_mode)}{b.effective ? ` from ${dmyNum(b.effective)}` : ""}
+          </Pill>
+        ))}
+      </span>
+      <div style={{ marginTop: 3, color: "var(--muted)" }}>
+        New orders for {buyerFobs.length === 1 ? "this buyer" : "these buyers"} take this price, not the item's own FOB of {usdp(item.unit_fob100)} {basisWord(item.fob_mode)}.
+        A new FOB typed in this form replaces it from its date.
+      </div>
+    </Note>
+  );
   const datedBlock = (
     <div className="row wrap" style={{ gap: 10, fontSize: 12.5, color: "var(--muted)", alignItems: "center" }}>
       <CalendarDays size={14} />
@@ -141,6 +162,7 @@ export default function ItemEditModal({ item, onClose }) {
       beforeSave={(draft) => (
         <div className="stack-sm">
           {datedBlock}
+          {fobBlock}
           {changed(item, draft) && sinceBlock(draft)}
           {changed(item, draft) && (
             <ApplyBlock item={item} since={draft[SINCE] || localToday()}

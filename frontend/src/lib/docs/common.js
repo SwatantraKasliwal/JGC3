@@ -3126,6 +3126,21 @@ export function invoiceLayout(bands, body = CI_P1_BODY) {
    it. A consignment longer than the two pages hold runs the second one on and
    pushes its totals down rather than losing the lines off the end — the paper
    grows, the invoice stays whole. */
+/* Page 2 repeats Page 1's cells by formula. A link to an empty cell reads "0"
+   in Excel, so a cell Page 1 leaves blank is left blank here too (V-7.18.5). */
+export function dropBlankLinks(g2, g1) {
+  g2.rows.forEach((row) => (row || []).forEach((c, i) => {
+    const m = /^Page1!([A-Z])(\d+)$/.exec(c?.f || "");
+    const src = m && g1.rows[m[2] - 1]?.[m[1].charCodeAt(0) - 65];
+    if (src && !src.f && (src.v === "" || src.v == null)) row[i] = { v: "", s: c.s };
+  }));
+}
+
+/* A page whose margin carries the weights, the freight terms and the FOB value
+   is shown whole: the preview hides a form's empty ruled lines, and the
+   margin's figures stand on those (V-7.18.5). */
+export const keepLines = (html) => html.replace(/^<tr class="([^"]*\bfl)"/, '<tr class="$1 mg"');
+
 export const ciP2Body = (p2) => Math.max(CI_P2_BODY, p2.length);
 
 /* Where a given HSN's goods sit, as the few contiguous runs of rows a SUM can
@@ -5201,7 +5216,25 @@ export const CS_ROW = Math.round(15 * 12700);
 
 export const CS_HEAD = 7;
 
-export const CS_PLACE = letterheadOver(CS_ROW, CS_HEAD);
+/* The letterhead where their drawing stands it: the address in its own ruled
+   box from A into I, the mark in the box beside it, ending in J with the
+   summary box below (V-7.18.5 — it was wider than that, and unframed). The
+   address is a picture of their text, so it keeps its shape and is ranged
+   right inside the box, as the text is in theirs. */
+export const CS_PLACE = (() => {
+  const at = (col, colOff, row, rowOff, toCol, toOff, toRow, toRowOff) =>
+    rectOf({ col, colOff, row, rowOff, to: { col: toCol, colOff: toOff, row: toRow, rowOff: toRowOff } }, CS_COL, CS_ROW);
+  const frame = at(0, 66675, 0, 95250, 8, 12700, 6, 38100);
+  const box = at(8, 41275, 0, 85725, 9, 587375, 6, 38100);
+  const mark = at(8, 161925, 0, 171450, 9, 447675, 5, 114300);
+  const pad = 28575;
+  const cx = Math.min(frame.cx - pad * 2, Math.round((frame.cy - pad * 2) * ADDR_ASPECT));
+  const cy = Math.round(cx / ADDR_ASPECT);
+  return {
+    frame, box, mark,
+    addr: { x: frame.x + frame.cx - pad - cx, y: frame.y + Math.round((frame.cy - cy) / 2), cx, cy },
+  };
+})();
 
 /* The raw material every one of these goods is moulded or extruded from. Their
    sheet names it once, against the chapter heading it is imported under. */
@@ -5281,8 +5314,9 @@ export function cs28Rows(ctx, sp, arr) {
 
   return [
     ...Array.from({ length: CS_HEAD }, () => ({ cells: [[12, "", "- g"]], h: 15, lh: 1 })),
-    R([12, "COST SHEET", "- c g"]),
-    R([12, "(For Certificate of Origin to be issued to Manufacturer Exporter or Merchant Exporter)", "- c g"]),
+    // Centred over the summary box (A to J), as theirs is, not over the page.
+    R([10, "COST SHEET", "- c g"], [2, "", "- g"]),
+    R([10, "(For Certificate of Origin to be issued to Manufacturer Exporter or Merchant Exporter)", "- c g"], [2, "", "- g"]),
     R([12, "", "- g"]),
     R([1, "Inv No", "- g"], [4, ctx.inv.invoiceNo || "", "-"], [1, "Date", "- g"],
       [4, ddmm(ctx.inv.date), "- l"], [2, "", "- g"]),
@@ -5295,7 +5329,8 @@ export function cs28Rows(ctx, sp, arr) {
     ...pair("3. Direct Cost of Processing", "", money(c.direct),
       c.pctSet ? "" : "Not set — Setup → Suppliers → Direct processing cost %"),
     ...pair("4. Overhead & Indirect Cost of Processing", "    Including Profit", money(c.overhead)),
-    R([12, "", "t g"]),
+    // The box closes at its own right edge, J.
+    R([10, "", "t g"], [2, "", "- g"]),
     R([12, "(A) Details of Raw Materials of Imported / Undetermined Origin", "- g"]),
     R([12, "", "- g"]),
     ...head(),

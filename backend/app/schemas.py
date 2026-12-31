@@ -872,6 +872,9 @@ class InvoiceCreate(BaseModel):
     ship: dict[str, Any] = Field(default_factory=dict)
     allocation: Literal["fifo", "custom"] = "fifo"
     lines: list[InvoiceLineIn] = Field(max_length=5000)
+    # "order": what the orders cleared agreed. "list": the price list in force
+    # on the invoice's date (V-7.18.5).
+    price_basis: Literal["order", "list"] = "order"
 
 
 class InvoiceUpdate(BaseModel):
@@ -889,6 +892,9 @@ class InvoiceUpdate(BaseModel):
     # True numbers every line afresh from the serial start, closing the gaps
     # removed lines left. Otherwise allotted carton numbers are kept.
     renumber: Optional[bool] = None
+    # "list" restates every line at the price list in force on the invoice's
+    # date; left out, the lines keep their prices (V-7.18.5).
+    price_basis: Optional[Literal["order", "list"]] = None
 
 
 class AllocationPreviewIn(BaseModel):
@@ -898,6 +904,16 @@ class AllocationPreviewIn(BaseModel):
     date: str
     lines: list[InvoiceLineIn] = Field(default=[], max_length=5000)
     exclude_invoice_id: Optional[str] = None
+
+
+class PriceCheckIn(BaseModel):
+    """Lines about to be invoiced, asked "is the price list in force that day
+    different from what these would be invoiced at?" (V-7.18.5)."""
+    date: IsoDate
+    buyer_id: Ref = None
+    allocation: Literal["fifo", "custom"] = "fifo"
+    lines: list[InvoiceLineIn] = Field(default=[], max_length=5000)
+    invoice_id: Optional[str] = Field(None, max_length=64)
 
 
 class OpenOrdersIn(BaseModel):
@@ -1045,6 +1061,8 @@ class UnifiedPricesIn(BaseModel):
     # With apply_to_orders: the open orders dated before `effective` move too,
     # to the prices in force on `effective` (V-7.18.1).
     apply_to_older: bool = False
+    # A new FOB is the item's own too (Setup → Items), V-7.18.5.
+    fob_to_item: bool = False
 
 
 class CommissionRow(BaseModel):

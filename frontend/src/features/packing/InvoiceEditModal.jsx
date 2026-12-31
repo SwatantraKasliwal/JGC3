@@ -4,7 +4,7 @@ import {
   Modal, Btn, Field, Input, NumberInput, Pill, Mono, Note, Empty, XScroll, Spinner, ErrorState, Select,
 } from "../../components/ui/index.jsx";
 import ItemPicker from "../../components/ItemPicker.jsx";
-import { useItems, useSuppliers, useInvoiceMutations, useOptions, useOpenOrders, useBalance, useAllocationPreview } from "../../api/hooks.js";
+import { useItems, useSuppliers, useInvoiceMutations, useOptions, useOpenOrders, useBalance, useAllocationPreview, usePriceCheck } from "../../api/hooks.js";
 import { useToast } from "../../providers/ToastProvider.jsx";
 import { useAuth } from "../../auth/AuthProvider.jsx";
 import { bySequence } from "../../lib/sequence.js";
@@ -13,10 +13,12 @@ import { fillOldest, forget as forgetPicks, fromLines, leftAfter, pickForAll, pl
 import { legsFor, projectOwed, walkOldest, withLegsBack } from "../../lib/poProject.js";
 import { useDebounced } from "../../lib/useDebounced.js";
 import { PoForAll, PoPicker } from "./PoPicker.jsx";
+import { PriceMoves } from "./PriceCheck.jsx";
 import { LutField } from "../shipments/ShipTermsFields.jsx";
 import { useTransportLoader } from "../../lib/loaderMode.js";
 import { lutYes, shipMode } from "../../lib/modes.js";
 import PackTag from "../../components/ui/PackTag.jsx";
+import { dmyNum } from "../../lib/format.js";
 import { legsFromPlaced } from "../../lib/packaging.js";
 
 /* Edit an invoice — number, date, serial start, and the lines themselves:
@@ -176,6 +178,20 @@ export default function InvoiceEditModal({ inv, onClose }) {
   const clashing = new Set(serials.clashes.flat());
   const gdOf = (key) => { const l = lines.find((x) => x.key === key); return byId[l?.item_id]?.gd || "a line"; };
 
+  /* The price list in force on the invoice's date against the prices on it
+     (V-7.18.5) — so an invoice raised at the old ones can be put right here. */
+  const checkBody = useDebounced(JSON.stringify(lines.length && date && (!custom || place.ok) ? {
+    date, buyer_id: inv.buyer_id || null, allocation, invoice_id: inv.id,
+    lines: lines.filter((l) => Number(l.boxes) > 0).map((l) => ({
+      item_id: l.item_id, supplier_id: l.supplier_id, boxes: Math.floor(Number(l.boxes)),
+      ...(custom ? { po_alloc: toPins(place.byItem[l.item_id]) } : {}),
+    })),
+  } : null), 350);
+  const priceQ = usePriceCheck(useMemo(() => JSON.parse(checkBody), [checkBody]));
+  const moves = checkBody !== "null" ? priceQ.data?.rows || [] : [];
+  const [reprice, setReprice] = useState(false);
+  const canReprice = moves.length > 0 && !priceQ.data?.shipped;
+
   const save = () => update.mutate(
     {
       id: inv.id,
@@ -191,6 +207,7 @@ export default function InvoiceEditModal({ inv, onClose }) {
           ...(custom ? { po_alloc: toPins(place.byItem[l.item_id]) } : {}),
         })),
         ...(renumber ? { renumber: true } : {}),
+        ...(reprice && canReprice ? { price_basis: "list" } : {}),
       },
     },
     // A refusal (an overlap the preview missed, a lost connection) is toasted
@@ -270,6 +287,22 @@ export default function InvoiceEditModal({ inv, onClose }) {
           Allotted serials are fixed, so the boxes cannot grow past the next line’s numbers — lower them,
           or tick “Renumber all cartons”.
         </Note>
+      )}
+
+      {moves.length > 0 && (
+        <div className="stack-sm" style={{ marginBottom: 12 }}>
+          <Note tone="amber" icon={AlertTriangle}>
+            <b>{moves.length} line{moves.length === 1 ? " is" : "s are"} not at the price list in force on {dmyNum(date)}.</b>{" "}
+            {canReprice ? (
+              <label className="row" style={{ gap: 9, flexWrap: "nowrap", alignItems: "flex-start", cursor: "pointer", marginTop: 6 }}>
+                <input type="checkbox" checked={reprice} onChange={(e) => setReprice(e.target.checked)}
+                  style={{ width: 15, height: 15, accentColor: "var(--teal)", marginTop: 2, flexShrink: 0 }} />
+                <span><b>Restate this invoice at that price list when saved.</b> Every paper of this invoice then prints the new prices. Left unticked, the prices stay as they are.</span>
+              </label>
+            ) : "This invoice is shipped, so its prices stay as they were sent."}
+          </Note>
+          <PriceMoves rows={moves} from="invoice" />
+        </div>
       )}
 
       {custom && (

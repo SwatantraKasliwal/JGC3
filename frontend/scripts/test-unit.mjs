@@ -1665,3 +1665,32 @@ test("Boxes & volume: the capacity follows the container size, and LCL has none"
   assert.equal(at("LCL"), null);
   assert.equal(at(undefined), 29);                    // saved before it was asked: a 20-foot box
 });
+
+/* ---- V-7.18.5 ------------------------------------------------------------- */
+import { CS_COL as CS_COL7185, CS_PLACE as CS_PLACE7185, cs28Rows as cs28Rows7185, dropBlankLinks, keepLines } from "../src/lib/docs/common.js";
+test("cost sheet: the letterhead stays inside the summary box's right edge, the address inside its frame", () => {
+  const upTo = (n) => CS_COL7185.slice(0, n).reduce((a, x) => a + x, 0);
+  const { frame, box, addr, mark } = CS_PLACE7185;
+  assert.ok(box.x + box.cx <= upTo(10) && box.x >= frame.x + frame.cx);
+  const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.cx <= b.x + b.cx && a.y + a.cy <= b.y + b.cy;
+  assert.ok(inside(addr, frame) && inside(mark, box));
+});
+test("cost sheet: every row fills twelve columns, title and box edge over A to J", () => {
+  const ctx = { inv: { ship: {}, invoiceNo: "X", date: "2026-12-31" } };
+  const rows = cs28Rows7185(ctx, { id: "s" }, []);
+  rows.forEach((r) => assert.equal(r.cells.reduce((n, [s]) => n + s, 0), 12));
+  const title = rows.find((r) => r.cells[0][1] === "COST SHEET");
+  assert.equal(title.cells[0][0], 10);
+  const last = rows.findIndex((r) => String(r.cells[0][1]).includes("Including Profit"));
+  assert.deepEqual(rows[last + 1].cells.map((c) => c[0]), [10, 2]);
+});
+test("page 2 links nothing to an empty cell, and keeps the others", () => {
+  const g1 = { rows: [[{ v: "" }, { v: "x" }, { f: "SUM(A1:A2)" }]] };
+  const g2 = { rows: [[{ f: "Page1!A1", s: 1 }, { f: "Page1!B1" }, { f: "Page1!C1" }]] };
+  dropBlankLinks(g2, g1);
+  assert.deepEqual(g2.rows[0], [{ v: "", s: 1 }, { f: "Page1!B1" }, { f: "Page1!C1" }]);
+});
+test("a margin page's empty lines are kept on screen", () => {
+  assert.equal(keepLines('<tr class="gd fl"><td>'), '<tr class="gd fl mg"><td>');
+  assert.equal(keepLines('<tr class="ln"><td>'), '<tr class="ln"><td>');
+});

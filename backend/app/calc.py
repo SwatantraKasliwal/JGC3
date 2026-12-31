@@ -816,7 +816,14 @@ def cleared_list(demand) -> list:
     return [{"invoice_no": k, "boxes": v} for k, v in (demand.get("cleared") or {}).items()]
 
 
-def invoiced_prices(item, boxes, demands) -> dict:
+def _in_basis(value, mode, to) -> float:
+    """A rate per piece or per 100 restated in the other basis."""
+    if (mode == "100") == (to == "100"):
+        return value
+    return value * 100 if to == "100" else value / 100
+
+
+def invoiced_prices(item, boxes, demands, spare=None) -> dict:
     """The prices to invoice `boxes` of `item` at.
 
     Boxes clear the oldest open order first, so the price they are invoiced at
@@ -824,15 +831,19 @@ def invoiced_prices(item, boxes, demands) -> dict:
     says on the day the invoice is raised. Where a delivery spans two orders
     agreed at different prices, the unit price is the average weighted by the
     boxes each order takes, which makes the line total exactly the sum of the
-    two parts. Boxes beyond anything on order fall back to the item master.
+    two parts — orders agreed in different bases (per piece, per 100) are first
+    brought to the oldest order's (V-7.18.5). Boxes beyond anything on order
+    are priced at `spare`, the price list on the invoice's date, or the item
+    master when none is given.
 
     `demands` is the item's open demands, oldest first, each carrying the
     purchase-order line it came from — i.e. `compute_ledger(...)["demands"]`
     filtered to those still owing.
     """
     boxes = int(boxes or 0)
+    base = spare or prices_of(item)
     if boxes <= 0:
-        return prices_of(item)
+        return dict(base)
 
     left = boxes
     val_sum = fob_sum = taken = 0.0
@@ -844,24 +855,23 @@ def invoiced_prices(item, boxes, demands) -> dict:
         if take <= 0:
             continue
         p = prices_of(item, d.get("line"))
-        val_sum += take * p["unit_value"]
-        fob_sum += take * p["unit_fob100"]
-        taken += take
-        left -= take
         if modes is None:                      # the oldest order sets the basis
             modes = (p["value_mode"], p["fob_mode"])
+        val_sum += take * _in_basis(p["unit_value"], p["value_mode"], modes[0])
+        fob_sum += take * _in_basis(p["unit_fob100"], p["fob_mode"], modes[1])
+        taken += take
+        left -= take
 
     if not taken:
-        return prices_of(item)
+        return dict(base)
 
-    base = prices_of(item)
+    vm, fm = modes
     # Anything over-packed beyond the order book is valued at today's price.
     if left > 0:
-        val_sum += left * base["unit_value"]
-        fob_sum += left * base["unit_fob100"]
+        val_sum += left * _in_basis(base["unit_value"], base["value_mode"], vm)
+        fob_sum += left * _in_basis(base["unit_fob100"], base["fob_mode"], fm)
         taken += left
 
-    vm, fm = modes or (base["value_mode"], base["fob_mode"])
     return {
         "unit_value": val_sum / taken,
         "value_mode": vm,
