@@ -1440,7 +1440,7 @@ input[type="number"] {
 .palette {
   background: var(--surface);
   border-radius: var(--r-lg);
-  width: min(620px, 100%);
+  width: min(720px, 100%);
   box-shadow: var(--shadow-3);
   overflow: hidden;
   align-self: flex-start;
@@ -1457,7 +1457,7 @@ input[type="number"] {
   border-bottom: 1px solid var(--border);
 }
 .palette-list {
-  max-height: 380px;
+  max-height: min(560px, calc(74vh / var(--app-zoom)));
   overflow: auto;
   padding: 6px;
 }
@@ -1476,9 +1476,103 @@ input[type="number"] {
   color: var(--teal-ink);
 }
 .p-item .p-sub {
-  margin-left: auto;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
+  color: var(--muted);
+}
+/* The search's headings, one for each kind of thing found (V-7.18.6). */
+.p-item svg {
+  flex-shrink: 0;
+}
+.p-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 60px;
+}
+.p-item:not(.p-more) .p-label {
+  font-weight: 550;
+}
+.p-tag {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.p-tag.green {
+  color: var(--green-ink);
+}
+.p-tag.amber {
+  color: var(--amber-ink);
+}
+.p-enter {
   color: var(--faint);
+}
+.p-more {
+  color: var(--teal-ink);
+  font-size: 13px;
+}
+.p-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 11px 11px 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.p-note,
+.p-count {
+  font-weight: 500;
+  color: var(--muted);
+}
+.p-count {
+  margin-left: auto;
+}
+.p-docs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.p-docs .p-item {
+  padding: 6px 11px;
+  font-size: 13.5px;
+}
+.p-near {
+  margin: 4px 4px 2px;
+  padding: 8px 10px;
+  border-radius: var(--r-xs);
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  font-size: 13px;
+}
+.p-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+@media (max-width: 560px) {
+  .p-docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .p-item:not(.p-more) .p-tag:not(.amber):not(.green) {
+    display: none;
+  }
+}
+/* What a search landed on, marked for a moment. */
+.find-wrap {
+  display: contents;
+}
+.found {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+  border-radius: var(--r-xs);
 }
 
 .toast-wrap {
@@ -1608,6 +1702,33 @@ input[type="number"] {
 /* ============================================================
    Documents
    ============================================================ */
+/* The list of papers stays put under the title bar while the preview scrolls
+   (V-7.18.6), as tall as the screen allows and scrolling inside itself. The
+   bars above it are 131px at any text size (.topnav, .subbar zoom back out),
+   so the offset is divided by it. Where the list stands over the preview
+   instead of beside it, it scrolls with the page as before. */
+.doc-rail {
+  min-width: 0;
+  align-self: start;
+}
+.doc-rail-list {
+  max-height: 660px;
+  overflow-y: auto;
+}
+@media (min-width: 1181px) {
+  .split-docs {
+    --rail-top: calc(141px / var(--text-scale));
+    scroll-margin-top: var(--rail-top);
+  }
+  .doc-rail {
+    position: sticky;
+    top: var(--rail-top);
+  }
+  .doc-rail-list {
+    max-height: max(200px, calc(100vh / var(--app-zoom) - var(--rail-top) - 14px));
+    overscroll-behavior: contain;
+  }
+}
 .doc-group-head {
   display: flex;
   align-items: center;

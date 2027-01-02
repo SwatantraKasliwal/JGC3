@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BarChart3, ClipboardList, Layers, Truck, Boxes, Check, Tags } from "lucide-react";
 import {
   Card, CardHead, Btn, Seg, Mono, DataTable, Input, Note, Info, Empty, Stat,
@@ -30,6 +31,14 @@ export default function ReportsPage() {
   const [tab, setTabNow] = useState(canBalance ? "balance" : "prices");
   // The price list may hold unsaved changes: leaving its tab asks first.
   const setTab = (t) => t !== tab && guardedLeave(() => setTabNow(t));
+  // ?tab=prices — from the search box; spent once used.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab");
+  useEffect(() => {
+    if (!asked) return;
+    if (asked === "prices" ? canPrices : canBalance && ["balance", "po"].includes(asked)) setTab(asked);
+    setParams({}, { replace: true });
+  }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const [remarks, setRemarks] = useState({});
   const [sup, setSup] = useState("");          // one supplier, or all of them in the item sequence
   const hidden = useHiddenFields();

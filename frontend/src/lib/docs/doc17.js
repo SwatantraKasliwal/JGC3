@@ -72,10 +72,12 @@ function proformaSheetPage(ctx, page, i, of, prev) {
     boxC: { font: "ref", border: "box", align: "center", valign: "center" },
     band: { font: "refb", border: "box", valign: "center" },
     head: { font: "refb", border: "box", align: "center", valign: "center", wrap: true },
-    code: { font: "ref", border: "box", align: "center", valign: "center" },
-    per: { font: "ref", border: "box", align: "center", valign: "center", wrap: true },
-    num: { font: "ref", border: "box", align: "center", valign: "center", fmt: "int" },
-    money: { font: "ref", border: "box", align: "right", valign: "center", fmt: USD },
+    /* The goods rule their columns only — no line between one item and the
+       next, as on their own order (V-7.18.6). */
+    code: { font: "ref", border: "lr", align: "center", valign: "center" },
+    per: { font: "ref", border: "lr", align: "center", valign: "center", wrap: true },
+    num: { font: "ref", border: "lr", align: "center", valign: "center", fmt: "int" },
+    money: { font: "ref", border: "lr", align: "right", valign: "center", fmt: USD },
     // The frame's empty lines rule its columns only, not across (V-7.10.1).
     blank: { font: "ref", border: "lr", valign: "center" },
     tot: { font: "refb", border: "rt", align: "right", valign: "center", fmt: USD },

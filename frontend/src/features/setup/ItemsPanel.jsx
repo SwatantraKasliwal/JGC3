@@ -286,7 +286,7 @@ function ItemPicker({ suppliers, onPick, onClose }) {
   );
 }
 
-export default function ItemsPanel() {
+export default function ItemsPanel({ initialQ = "", initialSup = "" }) {
   const suppliers = useSuppliers().data || [];
   const groups = useItemGroups().data || [];
   const formulas = useMasterFormulas().data || [];
@@ -311,9 +311,9 @@ export default function ItemsPanel() {
   const [confirmId, setConfirmId] = useState(null);
   const [failed, setFailed] = useState("");
 
-  const [supFilter, setSupFilter] = useState("");
+  const [supFilter, setSupFilter] = useState(initialSup);
   const [group, setGroup] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQ);
   const [onlyGaps, setOnlyGaps] = useState(false);
 
   const dq = useDebounced(q);

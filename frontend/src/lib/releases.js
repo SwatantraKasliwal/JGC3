@@ -7,6 +7,20 @@
 
 export const RELEASES = [
   {
+    version: "7.18.6",
+    date: "2027-01-02",
+    notes: [
+      "Search (top right, or Ctrl+K) finds everything. Type a supplier — Oswin — for their Setup record and settings, their purchase orders and invoices, and the papers they appear in. Capitals, spaces and punctuation do not matter.",
+      "Search by number: as a PO or invoice number is typed, the ones that fit are suggested. The one meant — 6015 is enough for JG/26-27/6015 — opens up with its Suppliers', Pre-Shipment and Post Shipment papers; click one and it opens for that invoice. Add a word to narrow it: 6015 oswin packing.",
+      "Search also finds buyers, transporters, items, every Setup tab and each Additional settings card, and goes straight to the one picked.",
+      "Pre-Shipment → Proforma: no horizontal lines between the items — the goods are ruled down the columns only, as on the buyer's own purchase order — in the preview, PDF, Word and Excel.",
+      "PO, Supplier, Pre-Shipment and Post Shipment Reports: the list of documents stays on screen while the preview scrolls, so another can be picked without going back up. The one picked opens from its top.",
+      "Shipment → Edit invoice: Container size — 20 Feet, 40 Feet or LCL Cargo — can be changed after the packing is recorded. Boxes & volume, the letter to the CHA, the VGM and the Container Weight Declaration follow the size saved.",
+      "Container Weight Declaration: with no Tare wt entered, a 40-foot or LCL shipment leaves the tare and gross weight blank to fill in. It printed a 20-foot container's 2185 kg.",
+      "Supplier reports → Packing: under the TOTAL, a CARTONS or BUNDLES row prints only when there are boxes of that kind. With no bundles the BUNDLES row is left off, and with no cartons the CARTONS row is.",
+    ],
+  },
+  {
     version: "7.18.5",
     date: "2026-12-31",
     notes: [

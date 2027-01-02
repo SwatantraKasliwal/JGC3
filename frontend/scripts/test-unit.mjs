@@ -1259,6 +1259,13 @@ test("supplier packing: each line says BUNDLE or CARTON, and the boxes are split
   const tail = cells.slice(-2);
   assert.deepEqual(tail.map((r) => r[10]), ["CARTONS", "BUNDLES"]);
   assert.match(String(sheet.rows.at(-1)[13].f), /^SUMIF\(\$S4:\$S6,"BUNDLE",N4:N6\)$/);
+  // V-7.18.6: a kind with no boxes gets no row, in the workbook or on the paper.
+  const ctx = { inv: { ship: {} }, po: "PO1", buyer: {}, buyerMaster: [] };
+  const labels = (list) => supplierPackingSheet(ctx, list).rows.map((r) => r?.[10]?.v).filter((v) => ["TOTAL", "CARTONS", "BUNDLES"].includes(v));
+  assert.deepEqual(labels([row("carton", 4)]), ["TOTAL", "CARTONS"]);
+  assert.deepEqual(labels([row("bundle", 3)]), ["TOTAL", "BUNDLES"]);
+  assert.deepEqual(labels(rows), ["TOTAL", "CARTONS", "BUNDLES"]);
+  assert.deepEqual(labels([]), []);
 });
 
 /* ---------------------------------------------------------------- V-7.13.0 */
@@ -1693,4 +1700,91 @@ test("page 2 links nothing to an empty cell, and keeps the others", () => {
 test("a margin page's empty lines are kept on screen", () => {
   assert.equal(keepLines('<tr class="gd fl"><td>'), '<tr class="gd fl mg"><td>');
   assert.equal(keepLines('<tr class="ln"><td>'), '<tr class="ln"><td>');
+});
+
+/* ---- V-7.18.6 · search ----------------------------------------------------- */
+import { oneOff, search } from "../src/lib/search.js";
+const SEARCH_VIEWS = [["home", "/", "Dashboard", "home"], ["orders", "/orders", "Purchase Orders", "orders.entry"], ["po-reports", "/po-reports", "PO Reports", "orders.reports"],
+  ["packing", "/packing", "Packing", "shipment.packing"], ["shipments", "/shipments", "Shipment details", "shipment.details"],
+  ["supplier-reports", "/supplier-reports", "Suppliers' Reports", "shipment.reports"], ["pre-shipment", "/pre-shipment", "Pre-Shipment Reports", "pre-shipment"],
+  ["post-shipment", "/post-shipment", "Post Shipment Reports", "post-shipment"], ["documents", "/documents", "All Documents", ["pre-shipment", "orders.reports"]],
+  ["setup", "/setup", "Setup", ["setup.items", "setup.parties"]]].map(([id, to, label, perm]) => ({ id, to, label, perm, desc: "", title: label }));
+const searchData = {
+  suppliers: [{ id: "s1", code: "Oswin", name: "Oswin Plastics", place: "Daman" }, { id: "s2", code: "Kiran", name: "Kiran Plastics" }],
+  buyers: [{ id: "b1", name: "Corecomp Pty Ltd", brand: "G D Watermark" }],
+  transports: [{ id: "t1", name: "Shree Roadways", supplier_ids: ["s1"] }],
+  items: [{ id: "i1", code: "PP1518", gd: "PP1518", supplier_id: "s1", description: "P/RISER", barcode: "9319696015184" }],
+  options: { terms_delivery: ["FOB MUMBAI"], banks: [] },
+  pos: [{ po: "2036486", date: "2026-12-01", buyer_id: "b1", suppliers: ["s1", "s2"], ordered: 30, pending: 3, detail: [{ supplier_id: "s1", ordered: 10, pending: 0 }, { supplier_id: "s2", ordered: 20, pending: 3 }] },
+    { po: "2035005", date: "2026-10-01", buyer_id: "b1", suppliers: ["s2"], ordered: 5, pending: 0, detail: [] }],
+  invoices: [{ id: "v1", invoice_no: "JG/26-27/6015", date: "2026-12-21", buyer_id: "b1", status: "Shipped", ship: { containerSize: "20" }, lines: [{ supplier_id: "s1", boxes: 10 }, { supplier_id: "s2", boxes: 4 }], po_legs: { i1: [{ po: "2036486", boxes: 10 }] } },
+    { id: "v2", invoice_no: "JG/26-27/6014", date: "2026-12-10", buyer_id: "b1", status: "", ship: {}, lines: [{ supplier_id: "s2", boxes: 4 }], po_legs: {} }],
+};
+const look = (q, extra = {}) => search({ q, data: searchData, views: SEARCH_VIEWS, ...extra });
+const titles = (r) => r.sections.map((s) => s.title);
+const sec = (r, title) => r.sections.find((s) => s.title === title)?.rows || [];
+
+test("search: a supplier lists its settings, orders, invoices and papers, in any case", () => {
+  for (const q of ["oswin", "OSWIN", " Oswin  ", "osw"]) {
+    const r = look(q);
+    assert.deepEqual(titles(r), ["Setup & additional settings", "Purchase orders", "Invoices", "PO Reports", "Suppliers' Reports", "Pre-Shipment Reports", "Post Shipment Reports"], q);
+    assert.deepEqual(sec(r, "Purchase orders").map((x) => x.label), ["2036486"]);
+    assert.deepEqual(sec(r, "Invoices").map((x) => x.label), ["JG/26-27/6015"]);
+    assert.ok(sec(r, "Suppliers' Reports").every((x) => /inv=v1/.test(x.to) && /sup=s1/.test(x.to) && x.to.startsWith("/supplier-reports?")));
+  }
+});
+test("search: an invoice by any way of typing its number opens its papers", () => {
+  for (const q of ["6015", "JG/26-27/6015", "jg26276015", "26-27/6015", "jg 6015", "invoice 6015"]) {
+    const r = look(q);
+    assert.equal(r.sections[0].title, "Invoice JG/26-27/6015", q);
+    assert.deepEqual(r.sections[0].rows.map((x) => x.label), ["Open JG/26-27/6015", "Order 2036486"], q);
+    assert.ok(["Suppliers' Reports", "Pre-Shipment Reports", "Post Shipment Reports"].every((t) => titles(r).includes(t)), q);
+  }
+  // The LUT letters and the air papers are not this invoice's.
+  const names = look("6015").sections.flatMap((s) => s.rows.map((x) => x.to || ""));
+  assert.ok(!names.some((t) => /doc=(8A|8B|8C|30A|16A|26A)&/.test(t)));
+});
+test("search: part of a number suggests, and picking completes it", () => {
+  const r = look("601");
+  assert.deepEqual(sec(r, "Invoices").map((x) => x.label), ["JG/26-27/6015", "JG/26-27/6014"]);
+  assert.equal(titles(r)[0], "Invoices");
+  const next = look(sec(r, "Invoices")[1].fill);
+  assert.equal(next.sections[0].title, "Invoice JG/26-27/6014");
+  assert.deepEqual(sec(look("203"), "Purchase orders").map((x) => x.label), ["2036486", "2035005"]);
+});
+test("search: an order opens its own papers and those of the invoice that cleared it", () => {
+  const r = look("PO 2036486");
+  assert.equal(r.sections[0].title, "Purchase order 2036486");
+  assert.deepEqual(r.sections[0].rows.map((x) => x.label), ["Open order 2036486", "Invoice JG/26-27/6015"]);
+  assert.ok(sec(r, "PO Reports").every((x) => /po=2036486/.test(x.to)));
+  assert.ok(sec(r, "Pre-Shipment Reports").every((x) => /inv=v1/.test(x.to)));
+});
+test("search: words beside the number name the supplier and the paper", () => {
+  const r = look("6015 oswin vgm");
+  assert.deepEqual(r.sections.flatMap((s) => s.docs ? s.rows : []).map((x) => x.to), ["/pre-shipment?doc=27&inv=v1"]);   // the whole container's weight
+  assert.ok(sec(look("6015 oswin packing"), "Suppliers' Reports").some((x) => x.to === "/supplier-reports?doc=7&inv=v1&sup=s1"));
+  assert.deepEqual(look("6015 nonsense").sections, []);
+});
+test("search: settings, documents, items, and nothing invented", () => {
+  assert.ok(look("additional setting ").sections[0].rows.some((x) => x.label === "Additional settings" && x.to === "/setup?tab=additional"));
+  assert.ok(sec(look("fob"), "Setup").some((x) => x.label === "FOB MUMBAI"));
+  assert.ok(sec(look("proforma"), "Documents").some((x) => x.label === "Proforma"));
+  assert.equal(sec(look("pp 1518"), "Items").length, 1);
+  assert.equal(sec(look("6015"), "Items").length, 0);           // only inside a bar code
+  assert.deepEqual(look("9999").sections, []);
+});
+test("search: a name one letter out is offered and said so; a number never is", () => {
+  const r = look("oswing");
+  assert.equal(r.near, "oswin");
+  assert.equal(titles(r)[0], "Setup & additional settings");
+  assert.equal(look("6016").near, undefined);
+  assert.ok(oneOff("kiran", "kirna") && oneOff("oswin", "osin") && oneOff("oswin", "oswim") && !oneOff("oswin", "kiran") && !oneOff("abcd", "abxy"));
+});
+test("search: offers only what the person may open", () => {
+  const has = (p) => [].concat(p).some((x) => x === "pre-shipment");
+  const r = look("6015", { has });
+  const to = r.sections.flatMap((s) => s.rows).map((x) => x.to).filter(Boolean);
+  assert.ok(to.length && !to.some((t) => /^\/(shipments|orders|setup)/.test(t) || /doc=35/.test(t)));
+  assert.ok(!titles(look("oswin", { has })).some((t) => t.startsWith("Setup")));
+  assert.ok(!sec(look("activity"), "Setup").length && sec(look("activity", { isAdmin: true }), "Setup").length);
 });

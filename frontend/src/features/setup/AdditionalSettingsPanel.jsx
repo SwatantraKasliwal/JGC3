@@ -395,13 +395,15 @@ export default function AdditionalSettingsPanel() {
   return (
     <div className="opt-grid">
       {/* Groups & order first: it decides how everything else reads. */}
-      <GroupsOrderCard />
-      <ShippingDetailsCard o={o} m={m} packCounts={packCounts} />
+      <div data-find="groups" className="find-wrap"><GroupsOrderCard /></div>
+      <div data-find="shipping" className="find-wrap"><ShippingDetailsCard o={o} m={m} packCounts={packCounts} /></div>
       {LISTS.map((cfg) => (
-        <ListCard key={cfg.key} cfg={cfg} values={o[cfg.key] || []}
-          modes={MODE_LISTS.includes(cfg.key) ? (o.modes?.[cfg.key] || {}) : null} />
+        <div key={cfg.key} data-find={cfg.key === "terms_payment" ? "payment" : cfg.key} className="find-wrap">
+          <ListCard cfg={cfg} values={o[cfg.key] || []}
+            modes={MODE_LISTS.includes(cfg.key) ? (o.modes?.[cfg.key] || {}) : null} />
+        </div>
       ))}
-      <BanksCard banks={o.banks || []} m={m} />
+      <div data-find="banks" className="find-wrap"><BanksCard banks={o.banks || []} m={m} /></div>
     </div>
   );
 }

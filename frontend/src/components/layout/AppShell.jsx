@@ -2,15 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } fr
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { guardedLeave, setNavigator } from "../../lib/leaveGuard.js";
 import {
-  Sun, Moon, LogOut, Search, ChevronDown, CornerDownLeft, FileText, Menu, X,
+  Sun, Moon, LogOut, Search, ChevronDown, Menu, X,
   ShieldCheck, User as UserIcon, Type, Settings,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider.jsx";
 import { useBadges } from "../../api/hooks.js";
-import { VIEWS, MENU, SETUP, ROUTE_TITLES } from "../../lib/nav.js";
-import { DOC_GROUPS, docFullTitle } from "../../lib/docs.js";
+import { MENU, SETUP, ROUTE_TITLES } from "../../lib/nav.js";
 import { APP_VERSION, versionLabel } from "../../lib/releases.js";
 import ErrorBoundary from "./ErrorBoundary.jsx";
+import SearchPalette from "./SearchPalette.jsx";
 import { TEXT_SIZES, textSizeOf, readTextSize, applyTextSize } from "../../lib/textSize.js";
 import { WhatsNewModal, ReleaseNotesModal } from "./ReleaseNotes.jsx";
 import { BrandMark } from "../ui/index.jsx";
@@ -115,73 +115,6 @@ function ProfileMenu({ user, isAdmin, theme, setTheme, textSize, setTextSize, lo
   );
 }
 
-/* Command palette — ⌘K / Ctrl+K. Jumps to any page or document. */
-function Palette({ onClose, go, has }) {
-  const [q, setQ] = useState("");
-  const [sel, setSel] = useState(0);
-
-  const entries = useMemo(() => {
-    const pages = VIEWS.filter((n) => has(n.perm))
-      .map((n) => ({ kind: "page", id: n.to, label: n.label, sub: n.desc, icon: n.icon }));
-    /* A paper filed under two menu heads (23 is both a pre-shipment report and
-       one of the other reports) answers the search once, under the first. */
-    const docs = has(VIEWS.find((v) => v.id === "documents").perm)
-      ? DOC_GROUPS.flatMap((g) => g.docs.map((no) => ({
-        kind: "doc", id: no, label: docFullTitle(no), sub: g.t, icon: FileText,
-      }))).filter((e, i, a) => a.findIndex((x) => x.id === e.id) === i)
-        // The costing (Post Shipment, V-7.11.0) only for whoever holds Costing.
-        .filter((e) => e.id !== "35" || has("reports.costing"))
-      : [];
-    const all = [...pages, ...docs];
-    const s = q.trim().toLowerCase();
-    return (s ? all.filter((e) => `${e.label} ${e.sub}`.toLowerCase().includes(s) || (e.kind === "doc" && e.id.toLowerCase() === s)) : all).slice(0, 40);
-  }, [q, has]);
-
-  useEffect(() => setSel(0), [q]);
-  useEffect(() => {
-    const h = (e) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowDown") { e.preventDefault(); setSel((i) => Math.min(i + 1, entries.length - 1)); }
-      if (e.key === "ArrowUp") { e.preventDefault(); setSel((i) => Math.max(i - 1, 0)); }
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const en = entries[sel];
-        if (!en) return;
-        go(en.kind === "page" ? en.id : `/documents?doc=${en.id}`);
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [entries, sel, go, onClose]);
-
-  return (
-    <div className="backdrop" style={{ alignItems: "flex-start" }} onClick={onClose}>
-      <div className="palette" onClick={(e) => e.stopPropagation()}>
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Go to a page, or find any document…" />
-        <div className="palette-list">
-          {entries.map((e, i) => (
-            <div key={e.kind + e.id} className={`p-item${i === sel ? " on" : ""}`}
-              onMouseEnter={() => setSel(i)}
-              onClick={() => { go(e.kind === "page" ? e.id : `/documents?doc=${e.id}`); onClose(); }}>
-              <e.icon size={15} />
-              <span>{e.label}</span>
-              <span className="p-sub">{e.sub}</span>
-              {i === sel && <CornerDownLeft size={13} style={{ color: "var(--faint)" }} />}
-            </div>
-          ))}
-          {!entries.length && (
-            <div style={{ padding: 24, textAlign: "center", color: "var(--faint)", fontSize: 13 }}>
-              Nothing matches “{q}”.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function AppShell() {
   const { pathname } = useLocation();
   const navTo = useNavigate();
@@ -212,6 +145,7 @@ export default function AppShell() {
   }, [user?.id]);
 
   const [palette, setPalette] = useState(false);
+  const closePalette = useCallback(() => setPalette(false), []);
   useEffect(() => {
     const h = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); }
@@ -387,7 +321,7 @@ export default function AppShell() {
             <div className="grow" />
             <button className="searchbtn" onClick={() => setPalette(true)}>
               <Search size={16} />
-              <span>Search pages &amp; documents</span>
+              <span>Search anything</span>
               <span className="kbd">⌘K</span>
             </button>
           </div>
@@ -421,7 +355,7 @@ export default function AppShell() {
         </footer>
       </div>
 
-      {palette && <Palette onClose={() => setPalette(false)} go={nav} has={has} />}
+      {palette && <SearchPalette onClose={closePalette} go={nav} />}
       {whatsNew && <WhatsNewModal onClose={() => { markSeen(user.id); setWhatsNew(false); }} />}
       {notes && <ReleaseNotesModal onClose={() => setNotes(false)} />}
     </div>

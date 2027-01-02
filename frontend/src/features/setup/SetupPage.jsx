@@ -159,6 +159,18 @@ const gstOf = (v) => (v === "" || v == null ? null : Number(v));
 const portsOf = (b) => (b.ports?.length ? b.ports : (b.ship_to ? [b.ship_to] : []));
 const BLANK_TRANSPORT = { name: "", transport_id: "", supplier_ids: [] };
 
+/* Bring a record or card into view once its tab has drawn it, and mark it for a
+   moment so the eye lands on the right one. Gives up after a few seconds. */
+function showFound(id, tries = 40) {
+  const at = [...document.querySelectorAll("[data-find]")].find((x) => x.dataset.find === id);
+  // A card's wrapper takes no box of its own, so the grid lays the card out.
+  const el = at?.classList.contains("find-wrap") ? at.firstElementChild : at;
+  if (!el) { if (tries) setTimeout(() => showFound(id, tries - 1), 100); return; }
+  el.scrollIntoView({ block: el.offsetHeight > window.innerHeight / 2 ? "start" : "center" });
+  el.classList.add("found");
+  setTimeout(() => el.classList.remove("found"), 2600);
+}
+
 export default function SetupPage() {
   const { isAdmin, has } = useAuth();
   const toast = useToast();
@@ -174,13 +186,24 @@ export default function SetupPage() {
     if (tab === "doccols" && colsDirty) setLeaveTo(t);
     else setTabNow(t);
   };
-  /* ?tab=users — the gear in the profile menu. Taken once and cleared, so the
-     gear works again while Setup is already open. */
+  /* ?tab=users — the gear in the profile menu — or any tab from the search box
+     (V-7.18.6): &at= the record or card to bring into view, &q= / &sup= what to
+     narrow Items to. Taken once and cleared, so the same link works again while
+     Setup is already open. */
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
+  const [itemsAsk, setItemsAsk] = useState({ n: 0, q: "", sup: "" });
   useEffect(() => {
     if (!asked) return;
-    if (asked === "users" && isAdmin) setTab("users");
+    const ok = ["users", "activity"].includes(asked) ? isAdmin
+      : asked === "items" ? canItems
+        : ["buyers", "suppliers", "transports"].includes(asked) ? canParties
+          : ["doccols", "statutory", "additional"].includes(asked) && (canItems || canParties);
+    if (ok) {
+      setTab(asked);
+      if (asked === "items") setItemsAsk((p) => ({ n: p.n + 1, q: params.get("q") || "", sup: params.get("sup") || "" }));
+      if (params.get("at")) showFound(params.get("at"));
+    }
     setParams({}, { replace: true });
   }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const options = useOptions().data || {};
@@ -244,7 +267,7 @@ export default function SetupPage() {
 
       {failed && <Note tone="amber" icon={AlertTriangle}>{failed}</Note>}
 
-      {tab === "items" && canItems && <ItemsPanel />}
+      {tab === "items" && canItems && <ItemsPanel key={itemsAsk.n} initialQ={itemsAsk.q} initialSup={itemsAsk.sup} />}
       {tab === "additional" && (canItems || canParties) && <AdditionalSettingsPanel />}
       {tab === "activity" && isAdmin && <ActivityLogPanel />}
       {tab === "statutory" && (canItems || canParties) && <StatutoryPanel />}
@@ -296,7 +319,7 @@ export default function SetupPage() {
             </div>
           </>}>
           {listState(buyersQ, "Loading buyers…") || (buyers.length ? buyers.map((b, i) => (
-            <div key={b.id} style={{ padding: "14px 16px", borderTop: i ? "1px solid var(--border)" : "none" }}>
+            <div key={b.id} data-find={b.id} style={{ padding: "14px 16px", borderTop: i ? "1px solid var(--border)" : "none" }}>
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <div className="row" style={{ gap: 10, alignItems: "center" }}>
                   {b.logo && <img src={b.logo} alt="" style={{ height: 28, maxWidth: 60, objectFit: "contain" }} />}
@@ -387,7 +410,7 @@ export default function SetupPage() {
             </div>
           </>}>
           {listState(suppliersQ, "Loading suppliers…") || (suppliers.length ? suppliers.map((s, i) => (
-            <div key={s.id} className="row" style={{ padding: "12px 16px", borderTop: i ? "1px solid var(--border)" : "none", justifyContent: "space-between" }}>
+            <div key={s.id} data-find={s.id} className="row" style={{ padding: "12px 16px", borderTop: i ? "1px solid var(--border)" : "none", justifyContent: "space-between" }}>
               <div style={{ minWidth: 0 }}>
                 <div className="row" style={{ gap: 7 }}>
                   <span style={{ color: "var(--ink)", fontWeight: 650, fontSize: 13.5 }}>{s.name}</span>
@@ -451,7 +474,7 @@ export default function SetupPage() {
           {listState(transportsQ, "Loading transports…") || (transports.length ? transports.map((t, i) => {
             const ids = t.supplier_ids?.length ? t.supplier_ids : (t.supplier_id ? [t.supplier_id] : []);
             return (
-              <div key={t.id} className="row" style={{ padding: "12px 16px", borderTop: i ? "1px solid var(--border)" : "none", justifyContent: "space-between" }}>
+              <div key={t.id} data-find={t.id} className="row" style={{ padding: "12px 16px", borderTop: i ? "1px solid var(--border)" : "none", justifyContent: "space-between" }}>
                 <div>
                   <div className="row" style={{ gap: 7 }}>
                     <span style={{ color: "var(--ink)", fontWeight: 650, fontSize: 13.5 }}>{t.name}</span>

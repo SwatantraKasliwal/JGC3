@@ -12,6 +12,14 @@ export function packedSplit(rows) {
   return { cartons: tally(of(PACKED_IN.carton)), bundles: tally(of(PACKED_IN.bundle)) };
 }
 
+/* The rows under the total: one for each kind the goods travel in. A kind with
+   no boxes gets no row (V-7.18.6) — all cartons shows CARTONS alone. */
+export function splitLines(rows) {
+  const { cartons, bundles } = packedSplit(rows);
+  return [[PACKED_IN.carton, "CARTONS", cartons], [PACKED_IN.bundle, "BUNDLES", bundles]]
+    .filter(([, , n]) => n.boxes > 0);
+}
+
 /* V-7.18.4: the PACKED IN column and the CARTONS / BUNDLES rows are kept only
    for a supplier whose goods go in bundles too (Setup → Suppliers → Bundles:
    Oswin and Pushpam); every other supplier's packing ends at GROSS WT. */
@@ -96,8 +104,7 @@ export function supplierPackingSheet(ctx, rows) {
   /* The boxes split into cartons and bundles, worked out off the PACKED IN
      column so a line retyped in the file moves its boxes with it. */
   if (rows.length && split) {
-    const by2 = packedSplit(rows);
-    [[PACKED_IN.carton, "CARTONS", by2.cartons], [PACKED_IN.bundle, "BUNDLES", by2.bundles]].forEach(([kind, label, n]) => {
+    splitLines(rows).forEach(([kind, label, n]) => {
       const by = (col) => ({ f: `SUMIF($S${first}:$S${last},"${kind}",${col}${first}:${col}${last})`, v: n[col === "M" ? "pieces" : "boxes"], s: P7.totV });
       out.push([null, null, null, null, null, null, null, null, null, null,
         { v: label, s: P7.tot }, { v: "", s: P7.tot }, by("M"), by("N")]);
@@ -153,7 +160,6 @@ export const B_7 = (ctx) => {
       ${withSplit ? `<td class="c b">${packedIn(it)}</td>` : ""}
     </tr>`;
   }).join("");
-  const split = packedSplit(rows);
   const splitRow = (label, n) => `<tr class="tot">${'<td class="o"></td>'.repeat(10)}<td>${label}</td><td></td>
         <td class="r" data-t="int" data-v="${n.pieces}">${n.pieces}</td>
         <td class="r" data-t="int" data-v="${n.boxes}">${n.boxes}</td>${'<td class="o"></td>'.repeat(5)}</tr>`;
@@ -179,7 +185,7 @@ export const B_7 = (ctx) => {
         <td class="r" data-t="num" data-sum="voltot">${wbFixed(sum(rows, "volTotal"), 2)}</td>
         <td class="r" data-t="num3" data-sum="nettot">${wbFixed(sum(rows, "netTotal"), 3)}</td>
         <td class="r" data-t="num3" data-sum="grosstot">${wbFixed(sum(rows, "grossTotal"), 3)}</td>${withSplit ? "<td></td>" : ""}</tr>
-      ${rows.length && withSplit ? splitRow("CARTONS", split.cartons) + splitRow("BUNDLES", split.bundles) : ""}
+      ${withSplit ? splitLines(rows).map(([, label, n]) => splitRow(label, n)).join("") : ""}
     </table>`;
   return { name: "Packing_Supplier", html, sheet: supplierPackingSheet(ctx, rows) };
 };

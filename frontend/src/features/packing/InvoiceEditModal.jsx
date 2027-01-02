@@ -14,9 +14,9 @@ import { legsFor, projectOwed, walkOldest, withLegsBack } from "../../lib/poProj
 import { useDebounced } from "../../lib/useDebounced.js";
 import { PoForAll, PoPicker } from "./PoPicker.jsx";
 import { PriceMoves } from "./PriceCheck.jsx";
-import { LutField } from "../shipments/ShipTermsFields.jsx";
+import { ContainerSizeField, LutField } from "../shipments/ShipTermsFields.jsx";
 import { useTransportLoader } from "../../lib/loaderMode.js";
-import { lutYes, shipMode } from "../../lib/modes.js";
+import { containerSize, lutYes, shipMode } from "../../lib/modes.js";
 import PackTag from "../../components/ui/PackTag.jsx";
 import { dmyNum } from "../../lib/format.js";
 import { legsFromPlaced } from "../../lib/packaging.js";
@@ -58,6 +58,13 @@ export default function InvoiceEditModal({ inv, onClose }) {
   const [proformaNo, setProformaNo] = useState(inv.ship?.proformaNo || "");
   const [proformaDate, setProformaDate] = useState(inv.ship?.proformaDate || "");
   const [lut, setLut] = useState(lutYes(inv.ship?.lut));
+  // 20 Feet, 40 Feet or LCL, as given on record packing (V-7.18.6). Never
+  // chosen, it stays unset until it is chosen here.
+  const [size, setSize] = useState(inv.ship?.containerSize || "");
+  /* The box's own number, seal and tare belong to the box that was booked: a
+     new size leaves them as typed, and says so. */
+  const oldBox = containerSize({ containerSize: size }) !== containerSize(inv.ship)
+    && [inv.ship?.container && "container number", inv.ship?.seal && "seal number", Number(inv.ship?.tareWt) > 0 && "tare weight"].filter(Boolean);
   const [serialStart, setSerialStart] = useState(String(inv.serial_start || ""));
   // The exchange rate (RBI) given on record packing, corrected here (V-7.17.0).
   // The invoice's one ₹/$ rate (V-7.18.3): an older invoice whose rate was
@@ -200,7 +207,7 @@ export default function InvoiceEditModal({ inv, onClose }) {
         allocation,
         // The mark and the proforma, given on record packing (V-7.12.0), and
         // whether it is exported under LUT (V-7.16.0).
-        ship: { ...(inv.ship || {}), marks: marks.trim(), proformaNo: proformaNo.trim(), proformaDate, lut },
+        ship: { ...(inv.ship || {}), marks: marks.trim(), proformaNo: proformaNo.trim(), proformaDate, lut, ...(size ? { containerSize: size } : {}) },
         lines: shown.map((l) => ({
           item_id: l.item_id, supplier_id: l.supplier_id, boxes: Number(l.boxes) || 0,
           packaging: l.packaging || null,
@@ -256,6 +263,7 @@ export default function InvoiceEditModal({ inv, onClose }) {
           <Field label="Shipping mark" hint="Just the mark — the papers add NOS and the carton numbers.">
             <Input value={marks} onChange={(e) => setMarks(e.target.value)} placeholder="e.g. GDW" />
           </Field>
+          <ContainerSizeField ship={{ containerSize: size }} onSet={(p) => setSize(p.containerSize)} />
           <Field label="Serial (carton) start" hint="The first carton number on this invoice. Changing it moves every line's numbers by the same amount; each line keeps its place.">
             <NumberInput value={serialStart} onChange={setSerialStart} placeholder="e.g. 2001" />
           </Field>
@@ -264,6 +272,13 @@ export default function InvoiceEditModal({ inv, onClose }) {
           {adding ? "Close" : "Add an item"}
         </Btn>
       </div>
+
+      {oldBox && oldBox.length > 0 && (
+        <Note tone="amber" icon={AlertTriangle}>
+          The {oldBox.join(", ").replace(/, ([^,]*)$/, " and $1")} on this shipment {oldBox.length === 1 ? "was" : "were"} entered
+          for the earlier container size. If the container changed, correct {oldBox.length === 1 ? "it" : "them"} in the shipment details after saving.
+        </Note>
+      )}
 
       {adding && (
         <ItemPicker unit="boxes" where="on this invoice"

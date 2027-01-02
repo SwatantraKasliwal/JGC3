@@ -143,7 +143,8 @@ const pageRule = (orientation) => `@page { size: A4 ${orientation === "portrait"
    a page out stay as their layout draws them; what is ruled is the tables of
    goods and figures: the workbook grids, the goods block of the invoices,
    packing lists and supplier order (doc 6 marks those rows "gi"), the BL
-   annexure, and the goods of the buyer's order form. `p` scopes the rules —
+   annexure. The buyer's order form (17) is the exception: its goods are ruled
+   down the columns only, as on their own order (V-7.18.6). `p` scopes the rules —
    ".docprev " for the preview, "" for the PDF. */
 /* The forms laid out at their own sheet's size, each in the face that sheet is
    typed in (Calibri for 23, 24, 26, 28, 30; Arial for 21, 22, 29, 40; Times
@@ -162,14 +163,15 @@ export const GRID_CSS = (p = "") => `
   ${p}table.wb.ci tr.ln > td,
   ${p}table.wb.ci tr.tt > td,
   ${p}table.wb.letter tr.gi > td,
-  ${p}table.wb.letter tr.gi > th,
-  ${p}table.bpo tr.ln > td { border: 1px solid #000 !important; }
+  ${p}table.wb.letter tr.gi > th { border: 1px solid #000 !important; }
   /* The BL annexure (24) is left to its own rules: dotted between the lines, solid
      down between the columns and under the last, no box round it — as their Word
      file rules its tables (V-7.13.1). */
-  /* The empty lines that run a goods frame on to its depth (17, 18, 19) rule
+  /* 17 · the buyer's order: one line under the headings, none between the items. */
+  ${p}table.bpo tr.ln > td { border: 1px solid #000 !important; border-top: none !important; border-bottom: none !important; }
+  /* The empty lines that run a goods frame on to its depth (18, 19) rule
      their columns only — no line across (V-7.10.1). */
-  ${p}table.bpo tr.ln.fl > td, ${p}table.ci tr.ln.fl > td, ${p}table.ci tr.fl > td {
+  ${p}table.ci tr.ln.fl > td, ${p}table.ci tr.fl > td {
     border-top: none !important; border-bottom: none !important; }
 `;
 

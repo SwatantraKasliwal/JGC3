@@ -5884,8 +5884,10 @@ export function cwd34(ctx) {
   const E = ctx.EXPORTER, b = ctx.buyer, s = ctx.inv.ship || {};
   const cargo = sum(L(ctx), "grossTotal");
   /* The tare off the container's door, as step 2 of the shipment details takes
-     it (V-7.12.0); the form's own figure until it is typed. */
-  const tare = Number(s.tareWt) > 0 ? Number(s.tareWt) : CWD_TARE;
+     it (V-7.12.0); until it is typed, the form's own figure — which is a
+     twenty-foot box's, so any other size leaves the tare and the gross blank
+     to be filled in (V-7.18.6). */
+  const tare = Number(s.tareWt) > 0 ? Number(s.tareWt) : containerSize(s) === "20" ? CWD_TARE : null;
   const kg = (n) => Number(n || 0).toFixed(3);
   const line = (parts, sep = ", ") => parts.filter(Boolean).join(sep);
   return {
@@ -5898,9 +5900,9 @@ export function cwd34(ctx) {
         b.country ? `(${b.country})` : ""], ", "),
       b.tel ? `Tel : +${b.tel}` : "",
     ].filter(Boolean),
-    tare: kg(tare),
+    tare: tare === null ? "" : kg(tare),
     cargo: kg(cargo),
-    gross: kg(tare + cargo),
+    gross: tare === null ? "" : kg(tare + cargo),
     /* The goods as the commercial invoice names them on its "Invoice of" line
        (31), so the two papers describe the same container in the same words
        (V-7.12.0). The form's own wording stands in for an invoice with none. */
