@@ -237,20 +237,44 @@ export default function DocumentsPage({ group }) {
   const [open, setOpen] = useState(groupMeta ? groupMeta.docs[0] : "18");
   const [q, setQ] = useState("");
   const [wizOpen, setWizOpen] = useState(false);
+  /* The list stays on screen while a long paper scrolls (V-7.18.6), so a paper
+     can be picked from half-way down another: the one picked then shows from
+     its top, not from wherever the last was scrolled to. */
+  const listRef = useRef(null);
+  const pick = (no) => {
+    setOpen(no);
+    const split = listRef.current?.parentElement;
+    if (!mobile && split && listRef.current.getBoundingClientRect().top > split.getBoundingClientRect().top + 1) {
+      requestAnimationFrame(() => split.scrollIntoView({ block: "start" }));
+    }
+  };
 
-  // ⌘K can deep-link straight to a document; the shipment checklist names the
-  // invoice too (?doc=18&inv=…).
+  // The search box can deep-link straight to a document, its invoice or order
+  // and one supplier's goods; the shipment checklist names the invoice too
+  // (?doc=18&inv=…, ?doc=3&po=…&sup=…).
+  const [jump, setJump] = useState(false);
   useEffect(() => {
     const doc = params.get("doc");
     const want = params.get("inv");
-    if (!doc && !want) return;
+    const wantPo = params.get("po");
+    if (!doc && !want && !wantPo) return;
     if (doc) {
-      if (DOC_META[doc] && allowed(doc)) { setOpen(doc); setQ(""); }
+      if (DOC_META[doc] && allowed(doc)) { setOpen(doc); setQ(""); setJump(true); }
       else toast("That document is not in the library — pick one from the list.", { tone: "error" });
     }
     if (want) setInvId(want);
+    if (wantPo) setPoNo(wantPo);
+    if (want || wantPo) setSupId(params.get("sup") || "");
     setParams({}, { replace: true });
   }, [params, setParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* A document asked for by name is shown, not left under the shipment card. */
+  useEffect(() => {
+    if (!jump || !listRef.current) return;
+    setJump(false);
+    const split = listRef.current.parentElement;
+    requestAnimationFrame(() => split.scrollIntoView({ block: "start" }));
+  }); // every render until the page has its data and the list is there
 
   /* The full library opens on an invoice-stage document. If there is no
      invoice yet but orders have been placed, land on the PO papers instead —
@@ -399,8 +423,9 @@ export default function DocumentsPage({ group }) {
 
   /* The list of papers — beside the preview, or beside the costing's charges. */
   const docList = (
-          <Card style={{ overflow: "hidden", alignSelf: "start" }}>
-            <div style={{ maxHeight: 660, overflowY: "auto" }}>
+          <div className="doc-rail" ref={listRef}>
+          <Card style={{ overflow: "hidden" }}>
+            <div className="doc-rail-list">
               {groups.map((g) => (
                 <div key={g.k}>
                   <div className="doc-group-head">
@@ -413,7 +438,7 @@ export default function DocumentsPage({ group }) {
                   </div>
                   {g.docs.map((no) => (
                     <div key={no} className={`doc-item${!mobile && open === no ? " on" : ""}`}>
-                      <button type="button" className="doc-pick" onClick={() => setOpen(no)}
+                      <button type="button" className="doc-pick" onClick={() => pick(no)}
                         aria-current={!mobile && open === no ? "true" : undefined}>
                         <span className="doc-name">{docTitle(no)}</span>
                       </button>
@@ -425,6 +450,7 @@ export default function DocumentsPage({ group }) {
               {!groups.length && <Empty icon={Search} title={`Nothing matches “${q}”`}>Try a word like “packing”, “VGM”, “invoice”.</Empty>}
             </div>
           </Card>
+          </div>
   );
 
   return (

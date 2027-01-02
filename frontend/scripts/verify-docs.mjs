@@ -762,6 +762,13 @@ group("V-7.17.0", () => {
   check(A, "34 rings 40HC for a high cube", ringed(html("34", cHc)).includes("40HC"));
   check(A, "34 rings no container type for LCL", !ringed(html("34", cLcl)).some((v) => /ft|HC/.test(v)));
   check(A, "34's cargo type is General", ringed(html("34", c40)).includes("General"));
+  // V-7.18.6: the form's own tare is a 20-foot box's, so no other size borrows it.
+  const tared = (size, tareWt) => C.cwd34(ctxOf({ ...D, invoices: D.invoices.map((i) => ({ ...i, ship: { ...i.ship, containerSize: size, tareWt } })) }));
+  check(A, "34: 20-foot keeps the form's tare, 40-foot and LCL leave tare and gross blank", tared("20").tare === "2185.000"
+    && ["40", "40HC", "LCL"].every((z) => tared(z).tare === "" && tared(z).gross === "" && Number(tared(z).cargo) > 0));
+  check(A, "34: a tare typed prints whatever the size", tared("40", "3750").tare === "3750.000" && Number(tared("40", "3750").gross) > 3750);
+  check(A, "12: capacity 66 for 40 feet, 29 for 20", C.containerCbm(c40) === 66 && C.containerCbm(sized("20")) === 29
+    && text(html("12", c40)).includes("66") );
   const w34 = JSON.stringify(parts("34", c40)[0].docx);
   check(A, "34 in Word rings its choices, not in brackets", w34.includes('"oval"') && !w34.includes("( 40ft )") && !w34.includes("( General )"));
   check(A, "34 is listed by its full name", docs.DOC_META["34"] === "Container Weight Declaration");
@@ -1289,6 +1296,9 @@ group("Signatures & proforma sheets (V-7.18.4)", () => {
   check(A, "17: neither in the Excel or Word build", !/bpo-sig|bpo-stamp/.test(plain.map((p) => p.html).join("")));
   check(A, "17: a buyer without them prints none", !/bpo-sig/.test(html("17")));
   check(A, "17: one sheet for one page", (parts("17", sc)[0].sheets || []).length === pagesN);
+  // V-7.18.6: the goods are ruled down the columns only, as on their own order.
+  const goods = parts("17", sc)[0].sheets.flatMap((sh) => sh.rows).filter((r) => r?.some((c) => /^E\d+\*F\d+/.test(c?.f || ""))).flat().filter(Boolean);
+  check(A, "17: no line across between the items in the Excel", goods.length > 0 && goods.every((c) => c.s.border === false || /^[lr]+$/.test(c.s.border)));
   // Thirty times the goods run to several pages: a sheet each, carried forward by formula.
   const bands = D17.proformaBands(sc).map((b) => ({ ...b, rows: Array.from({ length: 30 }, () => b.rows).flat() }));
   const many = D17.proforma17Sheets(sc, bands);

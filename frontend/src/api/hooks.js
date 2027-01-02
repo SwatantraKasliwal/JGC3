@@ -133,7 +133,7 @@ export const useSupplierMaster = (supplierId, range) =>
   });
 
 // Purchase orders
-export const usePoList = () => useQuery({ queryKey: ["po-list"], queryFn: api.purchaseOrders.list });
+export const usePoList = (enabled = true) => useQuery({ queryKey: ["po-list"], queryFn: api.purchaseOrders.list, enabled });
 export const usePoLines = () => useQuery({ queryKey: ["po-lines"], queryFn: api.purchaseOrders.lines });
 // The supplier PO's "Your Ref", as given with each supplier rate change.
 export const useSupplierRefs = () => useQuery({ queryKey: ["supplier-refs"], queryFn: api.purchaseOrders.supplierRefs });
@@ -148,7 +148,7 @@ export function usePoMutations() {
 }
 
 // Invoices
-export const useInvoices = () => useQuery({ queryKey: ["invoices"], queryFn: api.invoices.list });
+export const useInvoices = (enabled = true) => useQuery({ queryKey: ["invoices"], queryFn: api.invoices.list, enabled });
 export function useInvoiceMutations() {
   const qc = useQueryClient();
   // "options": an unsaved list of terms or ports is read off the invoices.
